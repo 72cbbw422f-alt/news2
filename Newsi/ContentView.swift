@@ -861,17 +861,41 @@ private struct ArticleWebReader: UIViewRepresentable {
                     'main',
                     '[role="main"]'
                 ];
-                let source = null;
+                const candidates = new Set();
                 for (const selector of selectors) {
-                    const candidate = document.querySelector(selector);
-                    const candidateText = candidate?.innerText?.trim() || '';
-                    if (candidateText.length >= 250) {
+                    document.querySelectorAll(selector).forEach(candidate => candidates.add(candidate));
+                }
+
+                const removeUnwantedContent = clone => {
+                    clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,object,embed,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                    return clone;
+                };
+
+                let source = null;
+                let bestScore = 0;
+                for (const candidate of candidates) {
+                    const contentCandidate = removeUnwantedContent(candidate.cloneNode(true));
+                    const candidateText = contentCandidate.innerText?.trim() || '';
+                    if (candidateText.length < 250) continue;
+
+                    const textLength = candidateText.length;
+                    const paragraphCount = contentCandidate.querySelectorAll('p').length;
+                    const headingCount = contentCandidate.querySelectorAll('h1,h2,h3').length;
+                    const linkTextLength = [...contentCandidate.querySelectorAll('a')]
+                        .reduce((total, link) => total + (link.innerText || '').trim().length, 0);
+                    const linkDensity = Math.min(1, linkTextLength / Math.max(textLength, 1));
+                    const semanticBonus = candidate.matches('[itemprop="articleBody"]') ? 900
+                        : candidate.matches('article,[class*="article-body"],[class*="articleBody"]') ? 350 : 0;
+                    const score = textLength + paragraphCount * 120 + headingCount * 45
+                        + semanticBonus - linkDensity * textLength * 1.4;
+
+                    if (score > bestScore) {
+                        bestScore = score;
                         source = candidate;
-                        break;
                     }
                 }
                 if (!source) return false;
-                const content = source.cloneNode(true);
+                const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img').forEach(image => {
                     if (!image.getAttribute('src')) {
                         const lazySource = image.getAttribute('data-src') || image.getAttribute('data-original');
