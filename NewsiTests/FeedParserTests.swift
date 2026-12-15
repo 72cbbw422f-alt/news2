@@ -1023,8 +1023,8 @@ final class FeedParserTests: XCTestCase {
     func testRemovingFeedRetainsSavedAndLegacyArticlesButRemovesItsUnsavedArticles() throws {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiRemoveFeedTests-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiRemoveFeedTests.\\(identifier)")!
+            .appendingPathComponent("NewsiRemoveFeedTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiRemoveFeedTests.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
         let feed = NewsFeed(
             title: "Removable source",
