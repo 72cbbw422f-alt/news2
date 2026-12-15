@@ -333,9 +333,16 @@ final class FeedStore: ObservableObject {
 
     private var storedCategories: [String] {
         get {
+            let names: [String]
             if let data = defaults.data(forKey: categoriesKey),
-               let decoded = try? JSONDecoder().decode([String].self, from: data) { return decoded }
-            return Array(Set(feeds.map { $0.category }))
+               let decoded = try? JSONDecoder().decode([String].self, from: data) {
+                names = decoded
+            } else {
+                names = Array(Set(feeds.map { $0.category }))
+            }
+            return Array(Set(names)).sorted {
+                $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+            }
         }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: categoriesKey) }
     }
