@@ -339,6 +339,36 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    func testLegacyCachedArticleDoesNotBecomeNewOnRefresh() {
+        let store = makeIsolatedStore()
+        let publishedAt = Date()
+        let legacy = NewsArticle(
+            id: "legacy-feed|old-story",
+            title: "Previously cached story",
+            summary: "Legacy article without firstSeenAt",
+            link: URL(string: "https://example.com/legacy-old-story")!,
+            source: "Legacy",
+            publishedAt: publishedAt,
+            imageURL: nil
+        )
+
+        XCTAssertTrue(store.merge([legacy]))
+        XCTAssertEqual(store.articles.first?.firstSeenAt, Date.distantPast)
+
+        let refreshed = NewsArticle(
+            id: legacy.id,
+            title: legacy.title,
+            summary: legacy.summary,
+            link: legacy.link,
+            source: legacy.source,
+            publishedAt: publishedAt,
+            imageURL: nil
+        )
+        XCTAssertTrue(store.merge([refreshed]))
+        XCTAssertEqual(store.articles.first?.firstSeenAt, Date.distantPast)
+    }
+
+    @MainActor
     func testSearchIgnoresCaseDiacriticsAndSurroundingWhitespace() {
         let store = makeIsolatedStore()
         let article = NewsArticle(
