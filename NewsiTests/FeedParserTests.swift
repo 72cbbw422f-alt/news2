@@ -1279,4 +1279,27 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(relaunched.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
     }
 
-}
+
+    func testOPMLURLAttributeAndSiblingFoldersKeepIndependentCategories() throws {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Technology">
+              <outline text="First source" url="https://first.example.com/feed.xml"/>
+            </outline>
+            <outline title="Culture">
+              <outline title="Second source" xmlUrl="https://second.example.com/feed.xml"/>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try OPMLParser.parse(data: Data(xml.utf8))
+
+        XCTAssertEqual(result.feeds.count, 2)
+        XCTAssertEqual(result.feeds.first(where: { $0.url.contains("first.example.com") })?.category, "Technology")
+        XCTAssertEqual(result.feeds.first(where: { $0.url.contains("second.example.com") })?.category, "Culture")
+        XCTAssertEqual(result.invalid, 0)
+    }
+\n}\n
