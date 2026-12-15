@@ -1,7 +1,7 @@
 name: iOS build
 
 concurrency:
-  group: newsi-ios-${{ github.ref }}
+  group: newsi-ios-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 on:
