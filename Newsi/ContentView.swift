@@ -380,7 +380,10 @@ struct ContentView: View {
          .refreshable { await store.refresh() }
         .scrollPosition(id: $timelinePositionID, anchor: .top)
          .onChange(of: timelinePositionID) { _, newValue in
-            guard let newValue, articles.contains(where: { $0.id == newValue }) else { return }
+            guard let newValue else { return }
+            // Persist the explicit top sentinel as well as article anchors.
+            // Otherwise a deliberate return to the top is lost on next launch.
+            guard newValue == "newsi-list-top" || articles.contains(where: { $0.id == newValue }) else { return }
             lastValidTimelinePositionID = newValue
             UserDefaults.standard.set(newValue, forKey: activeTimelineScopeKey)
         }
@@ -400,7 +403,7 @@ struct ContentView: View {
             let savedPosition = UserDefaults.standard.string(forKey: timelineScopeKey)
                 ?? UserDefaults.standard.string(forKey: "newsi.timeline.position.v1")
             let restoredID = savedPosition.flatMap { saved in
-                articles.contains(where: { $0.id == saved }) ? saved : nil
+                saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
             } ?? articles.first?.id
             timelinePositionID = restoredID
             lastValidTimelinePositionID = restoredID
@@ -410,7 +413,7 @@ struct ContentView: View {
             let savedPosition = UserDefaults.standard.string(forKey: timelineScopeKey)
                 ?? UserDefaults.standard.string(forKey: "newsi.timeline.position.v1")
             let targetID = savedPosition.flatMap { saved in
-                articles.contains(where: { $0.id == saved }) ? saved : nil
+                saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
             } ?? articles.first?.id
             timelinePositionID = targetID
             lastValidTimelinePositionID = targetID
@@ -420,12 +423,10 @@ struct ContentView: View {
         .searchable(text: $searchText, prompt: "Sök artiklar")
         .onAppear {
             scrollToTopAction = {
-                let firstID = articles.first?.id
-                timelinePositionID = firstID
-                lastValidTimelinePositionID = firstID
-                if let firstID {
-                    UserDefaults.standard.set(firstID, forKey: activeTimelineScopeKey)
-                }
+                // Keep the binding, persisted anchor and actual scroll target identical.
+                timelinePositionID = "newsi-list-top"
+                lastValidTimelinePositionID = "newsi-list-top"
+                UserDefaults.standard.set("newsi-list-top", forKey: activeTimelineScopeKey)
                 withAnimation(.easeInOut(duration: 0.35)) {
                     proxy.scrollTo("newsi-list-top", anchor: .top)
                 }
