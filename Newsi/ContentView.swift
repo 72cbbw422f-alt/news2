@@ -216,6 +216,8 @@ struct ContentView: View {
                     .background(Color.black.opacity(0.06), in: Capsule())
                 }
                 .accessibilityLabel("\(newCount) nya artiklar. Tidslinjeval")
+                // Timeline commands have no target while browsing discovery or sources.
+                .disabled(selection == "Upptäck" || selection == "Källor")
             }
             .foregroundStyle(Color(red: 0.16, green: 0.31, blue: 0.49))
             .padding(.horizontal, 9)
