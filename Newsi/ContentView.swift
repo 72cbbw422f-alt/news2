@@ -804,9 +804,8 @@ private struct ArticleWebReader: UIViewRepresentable {
                 const author = clean(document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '');
                 const date = clean(document.querySelector('time')?.getAttribute('datetime') || '');
                 const styles = ' :root{color-scheme:light;--newsi-text-scale:1}*{box-sizing:border-box}body{margin:0 auto;padding:82px 24px 56px;max-width:760px;background:#f7f7f3;color:#202020;font:19px/1.72 -apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:anywhere}h1{font:700 2em/1.12 Georgia,serif;letter-spacing:-.03em;margin:0 0 12px}.newsi-meta{color:#858585;font-size:13px;margin-bottom:28px}#newsi-content{font-size:calc(19px * var(--newsi-text-scale))}#newsi-content p{margin:0 0 1.25em}#newsi-content h2,#newsi-content h3{line-height:1.2;margin:1.5em 0 .6em}#newsi-content img,#newsi-content video{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:10px}#newsi-content figure{margin:1.5em 0}#newsi-content figcaption{color:#858585;font-size:.82em;line-height:1.4;margin-top:.5em}#newsi-content a{color:#35638f}#newsi-content blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid #9aabb9;color:#555}#newsi-content table{display:block;max-width:100%;overflow-x:auto}';
-                document.open();
-                document.write('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>'+title+'</title><style>'+styles+'</style></head><body><h1>'+title+'</h1><div class="newsi-meta">'+author+(date?' · '+date:'')+'</div><div id="newsi-content">'+content.innerHTML+'</div></body></html>');
-                document.close();
+                const base = clean(document.location.href);
+                document.documentElement.innerHTML = '<head><base href="'+base+'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>'+title+'</title><style>'+styles+'</style></head><body><h1>'+title+'</h1><div class="newsi-meta">'+author+(date?' · '+date:'')+'</div><div id="newsi-content">'+content.innerHTML+'</div></body>';
                 return true;
             })();
             """#
