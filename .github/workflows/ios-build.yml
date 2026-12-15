@@ -53,13 +53,13 @@ jobs:
       - name: Run unit tests
         run: |
           set -o pipefail
-          xcodebuild \\
-            -project Newsi.xcodeproj \\
-            -scheme Newsi \\
-            -destination 'platform=iOS Simulator,name=iPhone 16' \\
-            -configuration Debug \\
-            -resultBundlePath "$RUNNER_TEMP/NewsiTests.xcresult" \\
-            CODE_SIGNING_ALLOWED=NO \\
+          xcodebuild \
+            -project Newsi.xcodeproj \
+            -scheme Newsi \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -configuration Debug \
+            -resultBundlePath "$RUNNER_TEMP/NewsiTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
             test
 
       - name: Upload test results
@@ -83,13 +83,13 @@ jobs:
       - name: Build unsigned iPhone app
         run: |
           set -euo pipefail
-          xcodebuild \\
-            -project Newsi.xcodeproj \\
-            -scheme Newsi \\
-            -sdk iphoneos \\
-            -configuration Release \\
-            -derivedDataPath "$RUNNER_TEMP/NewsiDerivedData" \\
-            CODE_SIGNING_ALLOWED=NO \\
+          xcodebuild \
+            -project Newsi.xcodeproj \
+            -scheme Newsi \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/NewsiDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
             build
 
       - name: Package unsigned IPA
