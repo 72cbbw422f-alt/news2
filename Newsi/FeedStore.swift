@@ -20,7 +20,7 @@ struct NewsArticle: Identifiable, Codable, Hashable {
     let publishedAt: Date
     /// When Newsi first discovered this article; nil on older cached records.
     var firstSeenAt: Date? = nil
-    let imageURL: URL?
+    var imageURL: URL?
     var isRead: Bool = false
     var isSaved: Bool = false
 
@@ -518,6 +518,19 @@ final class FeedStore: ObservableObject {
         guard retainedArticles != articles else { return }
         articles = retainedArticles
         rebuildSearchIndex()
+        saveArticles()
+    }
+
+    /// Adds publisher metadata artwork only when the feed did not provide an image.
+    /// Existing RSS artwork is intentionally never overwritten by page metadata.
+    func setMetadataImageURL(_ imageURL: URL, for articleID: String) {
+        guard let scheme = imageURL.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              imageURL.host != nil,
+              let index = articles.firstIndex(where: { $0.id == articleID }),
+              articles[index].imageURL == nil else { return }
+
+        articles[index].imageURL = imageURL
         saveArticles()
     }
 
