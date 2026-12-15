@@ -976,11 +976,11 @@ private struct ArticleWebReader: UIViewRepresentable {
                 if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img').forEach(image => {
-                    if (!image.getAttribute('src')) {
-                        const lazySource = image.getAttribute('data-src') || image.getAttribute('data-original');
-                        if (lazySource) image.setAttribute('src', lazySource);
-                    }
-                    const responsiveSources = image.getAttribute('srcset') || image.getAttribute('data-srcset') || '';
+                    // Prefer the publisher's lazy-loaded image over a tiny placeholder
+                    // already present in src; several feeds/websites set both attributes.
+                    const lazySource = image.getAttribute('data-src') || image.getAttribute('data-original');
+                    if (lazySource) image.setAttribute('src', lazySource);
+                    const responsiveSources = image.getAttribute('data-srcset') || image.getAttribute('srcset') || '';
                     if (responsiveSources) {
                         const safeSources = responsiveSources.split(',')
                             .map(candidate => candidate.trim())
