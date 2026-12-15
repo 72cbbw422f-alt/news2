@@ -911,6 +911,10 @@ private struct ArticleWebReader: UIViewRepresentable {
             attemptedExtraction = true
             let extractionScript = #"""
             (() => {
+                // Capture publisher artwork independently from article-body extraction.
+                // Some sites expose a valid OG image even when their article markup
+                // cannot be extracted into the reader view.
+
                 const selectors = [
                     '[itemprop="articleBody"]',
                     'article [class*="article-body"]',
@@ -956,7 +960,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                         source = candidate;
                     }
                 }
-                if (!source) return { success: false, imageURL: null };
+                if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img').forEach(image => {
                     if (!image.getAttribute('src')) {
@@ -1005,7 +1009,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                         }
                     });
                 });
-                if ((content.innerText || '').trim().length < 250) return { success: false, imageURL: null };
+                if ((content.innerText || '').trim().length < 250) return { success: false, imageURL: metadataImageURL };
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
                 const rawImage = document.querySelector('meta[property="og:image"]')?.content
                     || document.querySelector('meta[name="twitter:image"]')?.content
@@ -1062,7 +1066,8 @@ private struct ArticleWebReader: UIViewRepresentable {
                     let payload = result as? [String: Any]
                     let succeeded = (payload?["success"] as? Bool) == true && error == nil
                     self.readerDocumentReady = succeeded
-                    if succeeded, let rawImage = payload?["imageURL"] as? String,
+                    // Publisher artwork is useful even when article extraction falls back.
+                    if error == nil, let rawImage = payload?["imageURL"] as? String,
                        let imageURL = URL(string: rawImage),
                        let scheme = imageURL.scheme?.lowercased(),
                        ["http", "https"].contains(scheme), imageURL.host != nil {
