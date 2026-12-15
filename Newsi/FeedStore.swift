@@ -461,6 +461,22 @@ final class FeedStore: ObservableObject {
         saveFeeds()
     }
 
+    /// Removes a subscription while retaining saved stories and legacy articles
+    /// whose originating feed can no longer be identified safely.
+    func removeFeed(_ feed: NewsFeed) {
+        guard feeds.contains(where: { $0.id == feed.id }) else { return }
+        feeds.removeAll { $0.id == feed.id }
+        saveFeeds()
+
+        let retainedArticles = articles.filter { article in
+            article.sourceFeedID != feed.id || article.isSaved
+        }
+        guard retainedArticles != articles else { return }
+        articles = retainedArticles
+        rebuildSearchIndex()
+        saveArticles()
+    }
+
     private func update(_ article: NewsArticle, change: (inout NewsArticle) -> Void) {
         guard let index = articles.firstIndex(where: { $0.id == article.id }) else { return }
         var updatedArticle = articles[index]
