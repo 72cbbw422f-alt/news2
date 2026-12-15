@@ -696,6 +696,9 @@ private struct ArticleReaderView: View {
                     if !succeeded {
                         withAnimation(.easeInOut(duration: 0.2)) { showSummary = true }
                     }
+                },
+                onImageFound: { imageURL in
+                    store.setMetadataImageURL(imageURL, for: article.id)
                 }
             )
             .background(Color(red: 0.97, green: 0.97, blue: 0.95))
@@ -845,9 +848,10 @@ private struct ArticleWebReader: UIViewRepresentable {
     let textScale: CGFloat
     let onOpenLink: (URL) -> Void
     let onExtractionResult: (Bool) -> Void
+    let onImageFound: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult)
+        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult, onImageFound: onImageFound)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -869,6 +873,7 @@ private struct ArticleWebReader: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         private let onOpenLink: (URL) -> Void
         private let onExtractionResult: (Bool) -> Void
+        private let onImageFound: (URL) -> Void
         private var attemptedExtraction = false
         private var readerDocumentReady = false
         private var currentTextScale: CGFloat = 1.0
@@ -881,9 +886,11 @@ private struct ArticleWebReader: UIViewRepresentable {
             webView.evaluateJavaScript("document.documentElement.style.setProperty('--newsi-text-scale', '\(Double(scale))')")
         }
 
-        init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void) {
+        init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void,
+             onImageFound: @escaping (URL) -> Void) {
             self.onOpenLink = onOpenLink
             self.onExtractionResult = onExtractionResult
+            self.onImageFound = onImageFound
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -904,6 +911,18 @@ private struct ArticleWebReader: UIViewRepresentable {
             attemptedExtraction = true
             let extractionScript = #"""
             (() => {
+                const rawMetadataImage = document.querySelector('meta[property="og:image"]')?.content
+                    || document.querySelector('meta[name="twitter:image"]')?.content
+                    || document.querySelector('link[rel="image_src"]')?.href
+                    || '';
+                let metadataImageURL = '';
+                try {
+                    const candidate = new URL(rawMetadataImage, document.location.href);
+                    if (['http:', 'https:'].includes(candidate.protocol) && candidate.host) {
+                        metadataImageURL = candidate.href;
+                    }
+                } catch (_) {}
+
                 const selectors = [
                     '[itemprop="articleBody"]',
                     'article [class*="article-body"]',
@@ -949,7 +968,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                         source = candidate;
                     }
                 }
-                if (!source) return false;
+                if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img').forEach(image => {
                     if (!image.getAttribute('src')) {
@@ -998,7 +1017,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                         }
                     });
                 });
-                if ((content.innerText || '').trim().length < 250) return false;
+                if ((content.innerText || '').trim().length < 250) return { success: false, imageURL: metadataImageURL };
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
                 const date = document.querySelector('time')?.getAttribute('datetime') || '';
@@ -1033,13 +1052,20 @@ private struct ArticleWebReader: UIViewRepresentable {
                 articleBody.innerHTML = content.innerHTML;
                 body.appendChild(articleBody);
                 document.documentElement.replaceChildren(head, body);
-                return true;
+                return { success: true, imageURL: metadataImageURL };
             })();
             """#
             webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    let succeeded = (result as? Bool) == true && error == nil
+                    let extraction = result as? [String: Any]
+                    let succeeded = (extraction?["success"] as? Bool) == true && error == nil
+                    if let imageString = extraction?["imageURL"] as? String,
+                       let imageURL = URL(string: imageString),
+                       ["http", "https"].contains(imageURL.scheme?.lowercased() ?? ""),
+                       imageURL.host != nil {
+                        self.onImageFound(imageURL)
+                    }
                     self.readerDocumentReady = succeeded
                     if succeeded, let webView {
                         self.updateTextScale(self.currentTextScale, in: webView)
