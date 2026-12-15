@@ -849,12 +849,25 @@ private struct ArticleWebReader: UIViewRepresentable {
             attemptedExtraction = true
             let extractionScript = #"""
             (() => {
-                const selectors = ['article','[itemprop="articleBody"]','main article','[role="main"] article','main','[role="main"]'];
+                const selectors = [
+                    '[itemprop="articleBody"]',
+                    'article [class*="article-body"]',
+                    'article [class*="articleBody"]',
+                    '[class*="article-body"]',
+                    '[class*="articleBody"]',
+                    'article',
+                    'main article',
+                    '[role="main"] article',
+                    'main',
+                    '[role="main"]'
+                ];
                 let source = null;
                 for (const selector of selectors) {
                     const candidate = document.querySelector(selector);
-                    if (candidate && candidate.innerText && candidate.innerText.trim().length > 500) {
-                        source = candidate; break;
+                    const candidateText = candidate?.innerText?.trim() || '';
+                    if (candidateText.length >= 250) {
+                        source = candidate;
+                        break;
                     }
                 }
                 if (!source) return false;
@@ -870,7 +883,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                     image.removeAttribute('loading');
                 });
                 content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
-                if ((content.innerText || '').trim().length < 500) return false;
+                if ((content.innerText || '').trim().length < 250) return false;
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
                 const date = document.querySelector('time')?.getAttribute('datetime') || '';
