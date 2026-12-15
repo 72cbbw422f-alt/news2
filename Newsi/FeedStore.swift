@@ -797,12 +797,17 @@ final class RSSParser: NSObject, XMLParserDelegate {
             linkAttributeDepths.removeAll()
             current = [:]
         }
-        if insideItem && name == "media:thumbnail" {
-            if let url = attributeDict["url"] ?? attributeDict["href"] {
-                current["image"] = url
+        if insideItem && ["media:thumbnail", "media:content", "itunes:image", "image"].contains(name) {
+            if let url = attributeDict["url"] ?? attributeDict["href"] ?? attributeDict["src"] {
+                let type = attributeDict["type"]
+                let medium = attributeDict["medium"]
+                if name == "media:thumbnail" || name == "itunes:image" || name == "image"
+                    || Self.isImageAttachment(url, type: type, medium: medium) {
+                    current["image"] = url
+                }
             }
         }
-        if insideItem && (name == "media:content" || name == "enclosure") {
+        if insideItem && name == "enclosure" {
             if let url = attributeDict["url"] ?? attributeDict["href"],
                Self.isImageAttachment(url, type: attributeDict["type"], medium: attributeDict["medium"]) {
                 current["image"] = url
@@ -923,13 +928,35 @@ final class RSSParser: NSObject, XMLParserDelegate {
     }
 
     private static func imageFromHTML(_ html: String) -> String? {
-        guard let range = html.range(of: "<img\\b[^>]*\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']", options: [.regularExpression, .caseInsensitive]) else { return nil }
-        let tag = String(html[range])
-        let pattern = "\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']"
-        guard let capture = tag.range(of: pattern, options: [.regularExpression, .caseInsensitive]) else { return nil }
-        return String(tag[capture])
-            .replacingOccurrences(of: "(?i)^\\s*src\\s*=\\s*", with: "", options: .regularExpression)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        let imageTagPattern = "<img\\b[^>]*>"
+        guard let tagRange = html.range(
+            of: imageTagPattern,
+            options: [.regularExpression, .caseInsensitive]
+        ) else { return nil }
+
+        let tag = String(html[tagRange])
+        let attributes = ["data-src", "data-original", "data-lazy-src", "data-srcset", "srcset", "src"]
+        for attribute in attributes {
+            let escapedName = NSRegularExpression.escapedPattern(for: attribute)
+            let pattern = "(?i)\\\\s" + escapedName + "\\\\s*=\\\\s*[\\\"']([^\\\"']+)[\\\"']"
+            guard let range = tag.range(of: pattern, options: .regularExpression) else { continue }
+            let rawValue = String(tag[range])
+            guard let valueRange = rawValue.range(of: "[\\\"']([^\\\"']+)[\\\"']", options: .regularExpression) else { continue }
+            var value = String(rawValue[valueRange]).trimmingCharacters(in: CharacterSet(charactersIn: "\\\"'"))
+            if attribute.hasSuffix("srcset") {
+                value = value.split(separator: ",", maxSplits: 1).first
+                    .map { String($0).split(whereSeparator: \\.isWhitespace).first.map(String.init) ?? "" } ?? ""
+            }
+            value = value
+                .replacingOccurrences(of: "&amp;", with: "&")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !value.isEmpty,
+               !value.lowercased().hasPrefix("data:"),
+               !value.lowercased().hasPrefix("javascript:") {
+                return value
+            }
+        }
+        return nil
     }
 }
 
