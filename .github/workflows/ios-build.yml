@@ -54,12 +54,16 @@ jobs:
 
       - name: Run unit tests
         run: |
-          set -o pipefail
+          set -euo pipefail
           NEWSI_DISABLE_STARTUP_REFRESH=1 xcodebuild \
             -project Newsi.xcodeproj \
             -scheme Newsi \
             -destination 'platform=iOS Simulator,name=iPhone 16' \
             -configuration Debug \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 120 \
             -resultBundlePath "$RUNNER_TEMP/NewsiTests.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
             test
