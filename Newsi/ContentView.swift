@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import UIKit
 import ImageIO
 import SafariServices
+import WebKit
 
 struct ContentView: View {
     @EnvironmentObject private var store: FeedStore
@@ -648,6 +649,8 @@ private struct ArticleCard: View {
 private struct ArticleReaderView: View {
     @EnvironmentObject private var store: FeedStore
     @Environment(\.dismiss) private var dismiss
+    @State private var extractionSucceeded: Bool?
+    @State private var textScale: CGFloat = 1.0
     @State private var showOriginalArticle = false
     let article: NewsArticle
 
@@ -656,71 +659,22 @@ private struct ArticleReaderView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                if let imageURL = currentArticle.imageURL {
-                    CachedArticleImage(url: imageURL, height: 230, cornerRadius: 18)
-                        .padding(.bottom, 4)
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(currentArticle.source.uppercased())
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(1)
-                        .foregroundStyle(Color(red: 0.20, green: 0.40, blue: 0.61))
-                    Text(currentArticle.title)
-                        .font(.system(size: 32, weight: .bold, design: .serif))
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if currentArticle.publishedAt != .distantPast {
-                        Text(currentArticle.publishedAt.formatted(date: .long, time: .shortened))
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if !currentArticle.plainSummary.isEmpty {
-                    Text(currentArticle.attributedSummary)
-                        .font(.system(size: 19, weight: .regular, design: .serif))
-                        .lineSpacing(8)
-                        .tracking(0.1)
-                        .foregroundStyle(Color.primary.opacity(0.88))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Fortsätt läsa")
-                        .font(.system(size: 18, weight: .semibold))
-                    Text("Det här är sammanfattningen som nyhetskällan tillhandahåller. Öppna originalartikeln för hela texten.")
-                        .font(.system(size: 15))
-                        .lineSpacing(4)
-                        .foregroundStyle(.secondary)
-                    Button {
-                        showOriginalArticle = true
-                    } label: {
-                        Label("Läs hos \(currentArticle.source)", systemImage: "safari")
-                            .font(.system(size: 15, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(Color(red: 0.20, green: 0.38, blue: 0.57), in: RoundedRectangle(cornerRadius: 13))
-                            .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 22)
-            .padding(.bottom, 40)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
+        ZStack(alignment: .topTrailing) {
+            ArticleWebReader(
+                url: currentArticle.link,
+                textScale: textScale,
+                onExtractionResult: { extractionSucceeded = $0 }
+            )
+            .background(Color(red: 0.97, green: 0.97, blue: 0.95))
+
+            readerToolbar
+                .padding(.top, 8)
+                .padding(.trailing, 14)
         }
         .background(Color(red: 0.97, green: 0.97, blue: 0.95))
         .simultaneousGesture(
             DragGesture(minimumDistance: 20, coordinateSpace: .local)
                 .onEnded { value in
-                    // Start the back gesture within the left 120 pt of the
-                    // reader, not only on the physical screen edge.
                     guard value.startLocation.x < 120,
                           value.translation.width > 70,
                           abs(value.translation.height) < 60 else { return }
@@ -731,25 +685,17 @@ private struct ArticleReaderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    if currentArticle.isRead {
-                        store.markUnread(currentArticle)
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 1) {
+                    Text("Artikel").font(.headline)
+                    if let extractionSucceeded {
+                        Text(extractionSucceeded ? "Läsarvy" : "Originalsida")
+                            .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
                     } else {
-                        store.markRead(currentArticle)
+                        Text("Hämtar artikel…")
+                            .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
                     }
-                } label: {
-                    Image(systemName: currentArticle.isRead ? "envelope.badge" : "envelope.open")
                 }
-                .accessibilityLabel(currentArticle.isRead ? "Markera som oläst" : "Markera som läst")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    store.toggleSaved(currentArticle)
-                } label: {
-                    Image(systemName: currentArticle.isSaved ? "bookmark.fill" : "bookmark")
-                }
-                .accessibilityLabel(currentArticle.isSaved ? "Ta bort sparad artikel" : "Spara artikel")
             }
         }
         .onAppear { store.markRead(currentArticle) }
@@ -757,6 +703,126 @@ private struct ArticleReaderView: View {
             InAppArticleBrowser(url: currentArticle.link)
                 .ignoresSafeArea()
                 .presentationDetents([.large])
+        }
+    }
+
+    private var readerToolbar: some View {
+        HStack(spacing: 0) {
+            Menu {
+                Button("Mindre text") { textScale = max(0.85, textScale - 0.1) }
+                Button("Normal text") { textScale = 1.0 }
+                Button("Större text") { textScale = min(1.4, textScale + 0.1) }
+                Divider()
+                Button { showOriginalArticle = true } label: {
+                    Label("Öppna originalwebbläsaren", systemImage: "safari")
+                }
+            } label: {
+                Image(systemName: "textformat.size").frame(width: 42, height: 40).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Läsinställningar")
+
+            Button {
+                store.toggleSaved(currentArticle)
+            } label: {
+                Image(systemName: currentArticle.isSaved ? "bookmark.fill" : "bookmark")
+                    .frame(width: 42, height: 40).contentShape(Rectangle())
+            }
+            .accessibilityLabel(currentArticle.isSaved ? "Ta bort sparad artikel" : "Spara artikel")
+
+            Button {
+                if currentArticle.isRead { store.markUnread(currentArticle) }
+                else { store.markRead(currentArticle) }
+            } label: {
+                Image(systemName: currentArticle.isRead ? "envelope.badge" : "envelope.open")
+                    .frame(width: 42, height: 40).contentShape(Rectangle())
+            }
+            .accessibilityLabel(currentArticle.isRead ? "Markera som oläst" : "Markera som läst")
+
+            ShareLink(item: currentArticle.link) {
+                Image(systemName: "square.and.arrow.up").frame(width: 42, height: 40).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Dela artikel")
+        }
+        .font(.system(size: 16, weight: .medium))
+        .foregroundStyle(Color.primary.opacity(0.78))
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.10), radius: 12, x: 0, y: 4)
+    }
+}
+
+private struct ArticleWebReader: UIViewRepresentable {
+    let url: URL
+    let textScale: CGFloat
+    let onExtractionResult: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onExtractionResult: onExtractionResult) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        webView.navigationDelegate = context.coordinator
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(red: 0.97, green: 0.97, blue: 0.95, alpha: 1)
+        webView.scrollView.backgroundColor = webView.backgroundColor
+        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        webView.allowsBackForwardNavigationGestures = true
+        webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 25))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        webView.evaluateJavaScript("document.documentElement.style.setProperty('--newsi-text-scale', '\(Double(textScale))')")
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private let onExtractionResult: (Bool) -> Void
+        private var attemptedExtraction = false
+
+        init(onExtractionResult: @escaping (Bool) -> Void) {
+            self.onExtractionResult = onExtractionResult
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard !attemptedExtraction else { return }
+            attemptedExtraction = true
+            let extractionScript = #"""
+            (() => {
+                const selectors = ['article','[itemprop="articleBody"]','main article','[role="main"] article','main','[role="main"]'];
+                let source = null;
+                for (const selector of selectors) {
+                    const candidate = document.querySelector(selector);
+                    if (candidate && candidate.innerText && candidate.innerText.trim().length > 500) {
+                        source = candidate; break;
+                    }
+                }
+                if (!source) return false;
+                const content = source.cloneNode(true);
+                content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                if ((content.innerText || '').trim().length < 500) return false;
+                const clean = value => String(value || '').replace(/[<>&"]/g, '');
+                const title = clean(document.querySelector('meta[property="og:title"]')?.content || document.title || '');
+                const author = clean(document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '');
+                const date = clean(document.querySelector('time')?.getAttribute('datetime') || '');
+                const styles = ' :root{color-scheme:light;--newsi-text-scale:1}*{box-sizing:border-box}body{margin:0 auto;padding:82px 24px 56px;max-width:760px;background:#f7f7f3;color:#202020;font:19px/1.72 -apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:anywhere}h1{font:700 2em/1.12 Georgia,serif;letter-spacing:-.03em;margin:0 0 12px}.newsi-meta{color:#858585;font-size:13px;margin-bottom:28px}#newsi-content{font-size:calc(19px * var(--newsi-text-scale))}#newsi-content p{margin:0 0 1.25em}#newsi-content h2,#newsi-content h3{line-height:1.2;margin:1.5em 0 .6em}#newsi-content img,#newsi-content video{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:10px}#newsi-content figure{margin:1.5em 0}#newsi-content figcaption{color:#858585;font-size:.82em;line-height:1.4;margin-top:.5em}#newsi-content a{color:#35638f}#newsi-content blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid #9aabb9;color:#555}#newsi-content table{display:block;max-width:100%;overflow-x:auto}';
+                document.open();
+                document.write('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>'+title+'</title><style>'+styles+'</style></head><body><h1>'+title+'</h1><div class="newsi-meta">'+author+(date?' · '+date:'')+'</div><div id="newsi-content">'+content.innerHTML+'</div></body></html>');
+                document.close();
+                return true;
+            })();
+            """#
+            webView.evaluateJavaScript(extractionScript) { [weak self] result, error in
+                DispatchQueue.main.async {
+                    self?.onExtractionResult((result as? Bool) == true && error == nil)
+                }
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            onExtractionResult(false)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            onExtractionResult(false)
         }
     }
 }
