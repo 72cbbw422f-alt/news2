@@ -40,6 +40,20 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testPlainSummaryDecodesEscapedHTMLAndPreservesParagraphs() {
+        let article = NewsArticle(
+            id: "escaped-html",
+            title: "Escaped HTML",
+            summary: "&lt;p&gt;First paragraph&lt;/p&gt;&lt;p&gt;Second paragraph&lt;/p&gt;",
+            link: URL(string: "https://example.com/escaped-html")!,
+            source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 500),
+            imageURL: nil
+        )
+
+        XCTAssertEqual(article.plainSummary, "First paragraph\\n\\nSecond paragraph")
+    }
+
     func testAtomEnclosureIsNotUsedAsArticleLink() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
