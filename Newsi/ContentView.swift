@@ -54,7 +54,7 @@ struct ContentView: View {
             let (index, article) = entry
             // New stories are above the last-visit anchor in newest-first order.
             // They remain counted until the reader scrolls upward past them.
-            if index < currentPosition && (article.firstSeenAt ?? article.publishedAt) > previousAppVisitAt {
+            if index < currentPosition && article.firstSeenAt.map({ $0 > previousAppVisitAt }) == true {
                 count += 1
             }
         }
