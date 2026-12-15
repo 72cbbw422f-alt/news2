@@ -848,13 +848,23 @@ private struct ArticleWebReader: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        webView.evaluateJavaScript("document.documentElement.style.setProperty('--newsi-text-scale', '\(Double(textScale))')")
+        context.coordinator.updateTextScale(textScale, in: webView)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         private let onOpenLink: (URL) -> Void
         private let onExtractionResult: (Bool) -> Void
         private var attemptedExtraction = false
+        private var readerDocumentReady = false
+        private var currentTextScale: CGFloat = 1.0
+        private var appliedTextScale: CGFloat?
+
+        func updateTextScale(_ scale: CGFloat, in webView: WKWebView) {
+            currentTextScale = scale
+            guard readerDocumentReady, appliedTextScale != scale else { return }
+            appliedTextScale = scale
+            webView.evaluateJavaScript("document.documentElement.style.setProperty('--newsi-text-scale', '\(Double(scale))')")
+        }
 
         init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void) {
             self.onOpenLink = onOpenLink
@@ -1011,9 +1021,15 @@ private struct ArticleWebReader: UIViewRepresentable {
                 return true;
             })();
             """#
-            webView.evaluateJavaScript(extractionScript) { [weak self] result, error in
+            webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
-                    self?.onExtractionResult((result as? Bool) == true && error == nil)
+                    guard let self else { return }
+                    let succeeded = (result as? Bool) == true && error == nil
+                    self.readerDocumentReady = succeeded
+                    if succeeded, let webView {
+                        self.updateTextScale(self.currentTextScale, in: webView)
+                    }
+                    self.onExtractionResult(succeeded)
                 }
             }
         }
