@@ -969,8 +969,9 @@ final class RSSParser: NSObject, XMLParserDelegate {
                    !lowercased.hasPrefix("data:"),
                    !lowercased.hasPrefix("javascript:"),
                    let url = URL(string: value),
-                   ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                   url.host != nil {
+                   url.scheme == nil || (
+                       ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host != nil
+                   ) {
                     return value
                 }
             }
