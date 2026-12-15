@@ -75,49 +75,71 @@ struct NewsArticle: Identifiable, Codable, Hashable {
     }
 
     private func makePlainSummary() -> String {
-    
-            // Use distinct markers so HTML block boundaries survive tag removal and
-            // entity decoding without depending on the HTML importer to retain newlines.
-            let paragraphMarker = "\u{E000}"
-            let lineBreakMarker = "\u{E001}"
-            let withBoundaries = summary
-                .replacingOccurrences(
-                    of: "(?i)</(p|div|section|article|li|h[1-6])\\s*>",
-                    with: paragraphMarker,
-                    options: .regularExpression
-                )
-                .replacingOccurrences(
-                    of: "(?i)<br\\s*/?>",
-                    with: lineBreakMarker,
-                    options: .regularExpression
-                )
-            let withoutTags = withBoundaries.replacingOccurrences(
+        let paragraphMarker = "\u{E000}"
+        let lineBreakMarker = "\u{E001}"
+
+        func preserveBlockSpacing(_ html: String) -> String {
+            html.replacingOccurrences(
+                of: "(?i)</(p|div|section|article|li|h[1-6])\\s*>",
+                with: paragraphMarker,
+                options: .regularExpression
+            )
+            .replacingOccurrences(
+                of: "(?i)<br\\s*/?>",
+                with: lineBreakMarker,
+                options: .regularExpression
+            )
+        }
+
+        func decodeHTML(_ html: String) -> String {
+            guard let data = html.data(using: .utf8),
+                  let value = try? NSAttributedString(
+                    data: data,
+                    options: [
+                        .documentType: NSAttributedString.DocumentType.html,
+                        .characterEncoding: String.Encoding.utf8.rawValue
+                    ],
+                    documentAttributes: nil
+                  ) else {
+                return html
+            }
+            return value.string
+        }
+
+        let withBoundaries = preserveBlockSpacing(summary)
+        let withoutTags = withBoundaries.replacingOccurrences(
+            of: "<[^>]+>",
+            with: "",
+            options: .regularExpression
+        )
+        let firstDecoded = decodeHTML("<html><body>\\(withoutTags)</body></html>")
+
+        // Some RSS feeds encode their HTML inside CDATA. Decode that outer
+        // entity layer, then strip the revealed markup in a second pass.
+        let normalized: String
+        if firstDecoded.range(
+            of: "<\\/?[A-Za-z][^>]*>",
+            options: .regularExpression
+        ) != nil {
+            let spacedDecoded = preserveBlockSpacing(firstDecoded)
+            let decodedWithoutTags = spacedDecoded.replacingOccurrences(
                 of: "<[^>]+>",
                 with: "",
                 options: .regularExpression
             )
-            let decoded: String
-            if let data = ("<html><body>\(withoutTags)</body></html>").data(using: .utf8),
-               let value = try? NSAttributedString(
-                 data: data,
-                 options: [
-                     .documentType: NSAttributedString.DocumentType.html,
-                     .characterEncoding: String.Encoding.utf8.rawValue
-                 ],
-                 documentAttributes: nil
-               ) {
-                decoded = value.string
-            } else {
-                decoded = withoutTags
-            }
-            return decoded
-                .replacingOccurrences(of: paragraphMarker, with: "\n\n")
-                .replacingOccurrences(of: lineBreakMarker, with: "\n")
-                .replacingOccurrences(of: "\u{00a0}", with: " ")
-                .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
-                .replacingOccurrences(of: "\n[ \t]+", with: "\n", options: .regularExpression)
-                .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            normalized = decodeHTML("<html><body>\\(decodedWithoutTags)</body></html>")
+        } else {
+            normalized = firstDecoded
+        }
+
+        return normalized
+            .replacingOccurrences(of: paragraphMarker, with: "\\n\\n")
+            .replacingOccurrences(of: lineBreakMarker, with: "\\n")
+            .replacingOccurrences(of: "\\u{00a0}", with: " ")
+            .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "\\n[ \\t]+", with: "\\n", options: .regularExpression)
+            .replacingOccurrences(of: "\\n{3,}", with: "\\n\\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
