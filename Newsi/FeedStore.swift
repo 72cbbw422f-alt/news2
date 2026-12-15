@@ -480,7 +480,10 @@ final class FeedStore: ObservableObject {
                 // lose a saved state or an available image.
                 retained.isRead = retained.isRead && article.isRead
                 retained.isSaved = retained.isSaved || article.isSaved
-                if retained.imageURL == nil { retained = Self.article(retained, using: article) }
+                // Merge metadata even when the retained copy already has an image.
+                // Otherwise a duplicate carrying firstSeenAt/sourceFeedID can be
+                // discarded simply because the retained article has a thumbnail.
+                retained = Self.article(retained, using: article)
                 existing[retainedID] = retained
                 continue
             }
