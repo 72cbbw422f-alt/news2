@@ -10,6 +10,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      package_ipa:
+        description: "Build and upload an unsigned IPA (only after manual QA approval)"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -47,13 +53,13 @@ jobs:
       - name: Run unit tests
         run: |
           set -o pipefail
-          xcodebuild \
-            -project Newsi.xcodeproj \
-            -scheme Newsi \
-            -destination 'platform=iOS Simulator,name=iPhone 16' \
-            -configuration Debug \
-            -resultBundlePath "$RUNNER_TEMP/NewsiTests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
+          xcodebuild \\
+            -project Newsi.xcodeproj \\
+            -scheme Newsi \\
+            -destination 'platform=iOS Simulator,name=iPhone 16' \\
+            -configuration Debug \\
+            -resultBundlePath "$RUNNER_TEMP/NewsiTests.xcresult" \\
+            CODE_SIGNING_ALLOWED=NO \\
             test
 
       - name: Upload test results
@@ -66,6 +72,7 @@ jobs:
           retention-days: 7
 
   package-iphone:
+    if: github.event_name == 'workflow_dispatch' && inputs.package_ipa == true
     needs: build
     runs-on: macos-15
     timeout-minutes: 30
@@ -76,13 +83,13 @@ jobs:
       - name: Build unsigned iPhone app
         run: |
           set -euo pipefail
-          xcodebuild \
-            -project Newsi.xcodeproj \
-            -scheme Newsi \
-            -sdk iphoneos \
-            -configuration Release \
-            -derivedDataPath "$RUNNER_TEMP/NewsiDerivedData" \
-            CODE_SIGNING_ALLOWED=NO \
+          xcodebuild \\
+            -project Newsi.xcodeproj \\
+            -scheme Newsi \\
+            -sdk iphoneos \\
+            -configuration Release \\
+            -derivedDataPath "$RUNNER_TEMP/NewsiDerivedData" \\
+            CODE_SIGNING_ALLOWED=NO \\
             build
 
       - name: Package unsigned IPA
