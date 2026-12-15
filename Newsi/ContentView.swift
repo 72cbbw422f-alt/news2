@@ -146,7 +146,8 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        let newCount = newerArticleCount
+        return HStack(spacing: 12) {
             HStack(spacing: 10) {
                 Button {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) { sidebarOpen = true }
@@ -188,7 +189,7 @@ struct ContentView: View {
                     }
                 } label: {
                     HStack(spacing: 5) {
-                        Text(newerArticleCount > 999 ? "999+" : "\(newerArticleCount)")
+                        Text(newCount > 999 ? "999+" : "\(newCount)")
                             .font(.system(size: 12, weight: .semibold))
                             .monospacedDigit()
                             .lineLimit(1)
@@ -197,13 +198,13 @@ struct ContentView: View {
                             .font(.system(size: 9, weight: .bold))
                             .fixedSize()
                     }
-                    .foregroundStyle(newerArticleCount > 0 ? Color(red: 0.20, green: 0.38, blue: 0.57) : .secondary)
+                    .foregroundStyle(newCount > 0 ? Color(red: 0.20, green: 0.38, blue: 0.57) : .secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .fixedSize(horizontal: true, vertical: false)
                     .background(Color.black.opacity(0.06), in: Capsule())
                 }
-                .accessibilityLabel("\(newerArticleCount) nya artiklar. Tidslinjeval")
+                .accessibilityLabel("\(newCount) nya artiklar. Tidslinjeval")
             }
             .foregroundStyle(Color(red: 0.16, green: 0.31, blue: 0.49))
             .padding(.horizontal, 9)
