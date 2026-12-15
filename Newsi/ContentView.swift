@@ -17,7 +17,6 @@ struct ContentView: View {
     @State private var scrollToTimelineAction: (() -> Void)?
     @State private var scrollToTodayAction: (() -> Void)?
     @State private var timelinePositionID: String?
-    @State private var lastValidTimelinePositionID: String?
     @State private var previousAppVisitAt: Date?
     @State private var didRecordAppVisit = false
     @State private var activeTimelineScopeKey = "newsi.timeline.position.section.För dig"
@@ -360,7 +359,6 @@ struct ContentView: View {
                         // scrollPosition can still contain the previous item during
                         // the NavigationLink tap transaction.
                         timelinePositionID = article.id
-                        lastValidTimelinePositionID = article.id
                         UserDefaults.standard.set(article.id, forKey: activeTimelineScopeKey)
                     }
                     .id(article.id)
@@ -390,14 +388,12 @@ struct ContentView: View {
             // Persist the explicit top sentinel as well as article anchors.
             // Otherwise a deliberate return to the top is lost on next launch.
             guard newValue == "newsi-list-top" || articles.contains(where: { $0.id == newValue }) else { return }
-            lastValidTimelinePositionID = newValue
             UserDefaults.standard.set(newValue, forKey: activeTimelineScopeKey)
         }
         .onChange(of: timelineScopeKey) { _, key in
             activeTimelineScopeKey = key
             let savedPosition = UserDefaults.standard.string(forKey: key)
             timelinePositionID = savedPosition
-            lastValidTimelinePositionID = savedPosition
         }
         .onChange(of: articles.count) { _, _ in
             guard !articles.isEmpty else { return }
@@ -412,7 +408,6 @@ struct ContentView: View {
                 saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
             } ?? articles.first?.id
             timelinePositionID = restoredID
-            lastValidTimelinePositionID = restoredID
         }
         .onAppear {
             activeTimelineScopeKey = timelineScopeKey
@@ -422,7 +417,6 @@ struct ContentView: View {
                 saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
             } ?? articles.first?.id
             timelinePositionID = targetID
-            lastValidTimelinePositionID = targetID
             // Restore through scrollPosition's binding only. Calling scrollTo
             // here can assert when the target is not yet materialized by LazyVStack.
         }
@@ -431,7 +425,6 @@ struct ContentView: View {
             scrollToTopAction = {
                 // Keep the binding, persisted anchor and actual scroll target identical.
                 timelinePositionID = "newsi-list-top"
-                lastValidTimelinePositionID = "newsi-list-top"
                 UserDefaults.standard.set("newsi-list-top", forKey: activeTimelineScopeKey)
                 withAnimation(.easeInOut(duration: 0.35)) {
                     proxy.scrollTo("newsi-list-top", anchor: .top)
