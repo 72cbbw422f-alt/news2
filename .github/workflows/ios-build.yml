@@ -73,9 +73,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  release-build:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build unsigned iOS Release configuration
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Newsi.xcodeproj \
+            -scheme Newsi \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
   package-iphone:
     if: github.event_name == 'workflow_dispatch' && inputs.package_ipa == true
-    needs: build
+    needs: [build, release-build]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
