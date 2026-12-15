@@ -816,6 +816,12 @@ final class RSSParser: NSObject, XMLParserDelegate {
         if insideItem && name == "link" {
             if let href = attributeDict["href"] {
                 let rel = attributeDict["rel"]?.lowercased() ?? "alternate"
+                let type = attributeDict["type"]
+                // Atom feeds can expose article artwork as an image enclosure.
+                // Capture it as media without ever treating it as the article URL.
+                if rel == "enclosure", Self.isImageAttachment(href, type: type, medium: nil) {
+                    current["image"] = href
+                }
                 // Enclosure links point to media files, not to the article page.
                 // Keep alternate links when present, and only use another non-enclosure
                 // relation as a fallback when the feed provides no article link.
