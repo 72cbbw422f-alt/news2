@@ -131,6 +131,11 @@ struct ContentView: View {
                 // Close this visit only when the user actually leaves the app.
                 UserDefaults.standard.set(Date(), forKey: appVisitTimestampKey)
             case .active:
+                // The background transition records the end of the previous visit.
+                // Reload that boundary whenever the app becomes active again; the
+                // view's onAppear runs only once for the lifetime of the root view.
+                previousAppVisitAt = UserDefaults.standard.object(forKey: appVisitTimestampKey) as? Date ?? .distantPast
+
                 guard ProcessInfo.processInfo.environment["NEWSI_DISABLE_STARTUP_REFRESH"] != "1",
                       !store.isRefreshing else { return }
                 Task { await store.refreshIfStale() }
