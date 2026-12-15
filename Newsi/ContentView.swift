@@ -726,9 +726,11 @@ private struct ArticleReaderView: View {
                 Text(currentArticle.title)
                     .font(.system(size: 30, weight: .bold, design: .serif))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(currentArticle.publishedAt.formatted(date: .long, time: .shortened))
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                if currentArticle.publishedAt != .distantPast {
+                    Text(currentArticle.publishedAt.formatted(date: .long, time: .shortened))
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
                 Text(currentArticle.attributedSummary)
                     .font(.system(size: 19, design: .serif))
                     .lineSpacing(8)
