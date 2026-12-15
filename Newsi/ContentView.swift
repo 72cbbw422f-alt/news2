@@ -354,13 +354,19 @@ struct ContentView: View {
                 }
                 .padding(.top, 8)
                 ForEach(articles) { article in
-                    ArticleCard(article: article) {
-                        // Save the exact card being opened as the return anchor.
-                        // scrollPosition can still contain the previous item during
-                        // the NavigationLink tap transaction.
-                        timelinePositionID = article.id
-                        UserDefaults.standard.set(article.id, forKey: activeTimelineScopeKey)
-                    }
+                    ArticleCard(
+                        article: article,
+                        timelineScopeKey: activeTimelineScopeKey,
+                        onOpen: {
+                            // Save the exact card being opened as the return anchor.
+                            // scrollPosition can still contain the previous item during
+                            // the NavigationLink tap transaction.
+                            timelinePositionID = article.id
+                            UserDefaults.standard.set(article.id, forKey: activeTimelineScopeKey)
+                        },
+                        onToggleSaved: { store.toggleSaved(article) }
+                    )
+                    .equatable()
                     .id(article.id)
                 }
                 if articles.isEmpty {
@@ -563,10 +569,15 @@ private struct CachedArticleImage: View {
     }
 }
 
-private struct ArticleCard: View {
-    @EnvironmentObject private var store: FeedStore
+private struct ArticleCard: View, Equatable {
     let article: NewsArticle
+    let timelineScopeKey: String
     var onOpen: () -> Void = {}
+    var onToggleSaved: () -> Void = {}
+
+    static func == (lhs: ArticleCard, rhs: ArticleCard) -> Bool {
+        lhs.article == rhs.article && lhs.timelineScopeKey == rhs.timelineScopeKey
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -620,7 +631,7 @@ private struct ArticleCard: View {
                 .buttonStyle(.plain)
                 .simultaneousGesture(TapGesture().onEnded { onOpen() })
                 Spacer()
-                Button { store.toggleSaved(article) } label: {
+                Button(action: onToggleSaved) label: {
                     Label(article.isSaved ? "Sparad" : "Spara", systemImage: article.isSaved ? "bookmark.fill" : "bookmark")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.57))
