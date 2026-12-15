@@ -54,6 +54,50 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(article.plainSummary, "First paragraph\n\nSecond paragraph")
     }
 
+    func testRSSParserFindsLazyLoadedArticleImage() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Lazy image story</title>
+              <link>https://example.com/lazy-image</link>
+              <description><![CDATA[<p>Story text</p><img src="data:image/gif;base64,AAAA" data-src="https://cdn.example.com/photo.jpg?width=900&amp;fit=crop">]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/photo.jpg?width=900&fit=crop"
+        )
+    }
+
+    func testRSSParserFindsImageFromSrcsetWhenSrcIsMissing() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Responsive image story</title>
+              <link>https://example.com/responsive-image</link>
+              <description><![CDATA[<img srcset="https://cdn.example.com/photo-small.jpg 480w, https://cdn.example.com/photo-large.jpg 1200w">]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/photo-small.jpg"
+        )
+    }
+
     func testAtomEnclosureIsNotUsedAsArticleLink() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
