@@ -970,6 +970,70 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    func testRemovingFeedRetainsSavedAndLegacyArticlesButRemovesItsUnsavedArticles() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiRemoveFeedTests-\\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiRemoveFeedTests.\\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let feed = NewsFeed(
+            title: "Removable source",
+            url: URL(string: "https://remove.example.com/feed.xml")!,
+            category: "Tests"
+        )
+        store.addFeed(
+            title: feed.title,
+            urlString: feed.url.absoluteString,
+            category: feed.category
+        )
+        let storedFeed = try XCTUnwrap(store.feeds.first(where: { $0.url.host == "remove.example.com" }))
+
+        let unsaved = NewsArticle(
+            id: "remove-feed|unsaved",
+            title: "Unsaved story",
+            summary: "Will be removed",
+            link: URL(string: "https://remove.example.com/unsaved")!,
+            source: feed.title,
+            sourceFeedID: storedFeed.id,
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil
+        )
+        let saved = NewsArticle(
+            id: "remove-feed|saved",
+            title: "Saved story",
+            summary: "Must remain",
+            link: URL(string: "https://remove.example.com/saved")!,
+            source: feed.title,
+            sourceFeedID: storedFeed.id,
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_001),
+            imageURL: nil,
+            isSaved: true
+        )
+        let legacy = NewsArticle(
+            id: "legacy|unknown-source",
+            title: "Legacy story",
+            summary: "Origin is unknown",
+            link: URL(string: "https://legacy.example.com/story")!,
+            source: "Legacy source",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_002),
+            imageURL: nil
+        )
+        store.merge([unsaved, saved, legacy])
+
+        store.removeFeed(storedFeed)
+
+        XCTAssertFalse(store.hasFeed(urlString: storedFeed.url.absoluteString))
+        XCTAssertFalse(store.articles.contains(where: { $0.id == unsaved.id }))
+        XCTAssertTrue(store.articles.contains(where: { $0.id == saved.id && $0.isSaved }))
+        XCTAssertTrue(store.articles.contains(where: { $0.id == legacy.id }))
+
+        let relaunched = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertFalse(relaunched.hasFeed(urlString: storedFeed.url.absoluteString))
+        XCTAssertTrue(relaunched.savedArticles.contains(where: { $0.id == saved.id }))
+        XCTAssertTrue(relaunched.articles.contains(where: { $0.id == legacy.id }))
+    }
+
+    @MainActor
     func testFeedsAndSavedArticlesSurviveStoreRecreation() {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
