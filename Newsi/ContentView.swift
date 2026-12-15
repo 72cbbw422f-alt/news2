@@ -5,6 +5,24 @@ import ImageIO
 import SafariServices
 import WebKit
 
+
+/// Counts newly discovered articles above the current timeline anchor.
+/// A missing, stale, or top-of-list anchor deliberately returns zero.
+func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until positionID: String?) -> Int {
+    guard let positionID, positionID != "newsi-list-top" else { return 0 }
+
+    var count = 0
+    for article in articles {
+        if article.id == positionID {
+            return count
+        }
+        if let firstSeenAt = article.firstSeenAt, firstSeenAt > visitDate {
+            count += 1
+        }
+    }
+    return 0
+}
+
 struct ContentView: View {
     @EnvironmentObject private var store: FeedStore
     @Environment(\.scenePhase) private var scenePhase
@@ -40,28 +58,8 @@ struct ContentView: View {
     }
 
     private var newerArticleCount: Int {
-        guard let previousAppVisitAt,
-              let positionID = timelinePositionID,
-              positionID != "newsi-list-top" else { return 0 }
-
-        let articles = visibleArticles
-        guard !articles.isEmpty else { return 0 }
-
-        // Walk only the articles above the current anchor. This avoids finding
-        // the anchor in one pass and then scanning the entire feed a second time
-        // every time the scroll position changes.
-        var count = 0
-        for article in articles {
-            if article.id == positionID {
-                return count
-            }
-            if article.firstSeenAt.map({ $0 > previousAppVisitAt }) == true {
-                count += 1
-            }
-        }
-
-        // A stale or invalid anchor must not turn the whole feed into a new count.
-        return 0
+        guard let previousAppVisitAt else { return 0 }
+        return countNewArticles(in: visibleArticles, after: previousAppVisitAt, until: timelinePositionID)
     }
 
     private let tabs = ["För dig", "Upptäck", "Sparat", "Källor"]
