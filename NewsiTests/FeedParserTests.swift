@@ -339,8 +339,11 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
-    func testLegacyCachedArticleDoesNotBecomeNewOnRefresh() {
-        let store = makeIsolatedStore()
+    func testLegacyCachedArticleDoesNotBecomeNewOnRefresh() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiLegacyFirstSeenTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiLegacyFirstSeenTests.\(identifier)")!
         let publishedAt = Date()
         let legacy = NewsArticle(
             id: "legacy-feed|old-story",
@@ -351,9 +354,8 @@ final class FeedParserTests: XCTestCase {
             publishedAt: publishedAt,
             imageURL: nil
         )
-
-        XCTAssertTrue(store.merge([legacy]))
-        XCTAssertEqual(store.articles.first?.firstSeenAt, Date.distantPast)
+        defaults.set(try JSONEncoder().encode([legacy]), forKey: "newsi.articles.v1")
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
 
         let refreshed = NewsArticle(
             id: legacy.id,
