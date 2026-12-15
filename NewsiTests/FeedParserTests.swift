@@ -51,7 +51,7 @@ final class FeedParserTests: XCTestCase {
             imageURL: nil
         )
 
-        XCTAssertEqual(article.plainSummary, "First paragraph\\n\\nSecond paragraph")
+        XCTAssertEqual(article.plainSummary, "First paragraph\n\nSecond paragraph")
     }
 
     func testAtomEnclosureIsNotUsedAsArticleLink() {
