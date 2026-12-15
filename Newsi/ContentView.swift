@@ -696,6 +696,9 @@ private struct ArticleReaderView: View {
                     if !succeeded {
                         withAnimation(.easeInOut(duration: 0.2)) { showSummary = true }
                     }
+                },
+                onImageFound: { imageURL in
+                    store.setImageURL(imageURL, for: article.id)
                 }
             )
             .background(Color(red: 0.97, green: 0.97, blue: 0.95))
@@ -845,9 +848,10 @@ private struct ArticleWebReader: UIViewRepresentable {
     let textScale: CGFloat
     let onOpenLink: (URL) -> Void
     let onExtractionResult: (Bool) -> Void
+    let onImageFound: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult)
+        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult, onImageFound: onImageFound)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -869,6 +873,7 @@ private struct ArticleWebReader: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         private let onOpenLink: (URL) -> Void
         private let onExtractionResult: (Bool) -> Void
+        private let onImageFound: (URL) -> Void
         private var attemptedExtraction = false
         private var readerDocumentReady = false
         private var currentTextScale: CGFloat = 1.0
@@ -881,9 +886,11 @@ private struct ArticleWebReader: UIViewRepresentable {
             webView.evaluateJavaScript("document.documentElement.style.setProperty('--newsi-text-scale', '\(Double(scale))')")
         }
 
-        init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void) {
+        init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void,
+             onImageFound: @escaping (URL) -> Void) {
             self.onOpenLink = onOpenLink
             self.onExtractionResult = onExtractionResult
+            self.onImageFound = onImageFound
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -949,7 +956,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                         source = candidate;
                     }
                 }
-                if (!source) return false;
+                if (!source) return { success: false, imageURL: null };
                 const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img').forEach(image => {
                     if (!image.getAttribute('src')) {
@@ -998,8 +1005,19 @@ private struct ArticleWebReader: UIViewRepresentable {
                         }
                     });
                 });
-                if ((content.innerText || '').trim().length < 250) return false;
+                if ((content.innerText || '').trim().length < 250) return { success: false, imageURL: null };
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
+                const rawImage = document.querySelector('meta[property="og:image"]')?.content
+                    || document.querySelector('meta[name="twitter:image"]')?.content
+                    || document.querySelector('link[rel="image_src"]')?.href
+                    || '';
+                let metadataImageURL = null;
+                try {
+                    const candidate = new URL(rawImage, document.location.href);
+                    if (['http:', 'https:'].includes(candidate.protocol) && candidate.host) {
+                        metadataImageURL = candidate.href;
+                    }
+                } catch (_) {}
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
                 const date = document.querySelector('time')?.getAttribute('datetime') || '';
                 const styles = ':root{color-scheme:light;--newsi-text-scale:1}*{box-sizing:border-box}body{margin:0 auto;padding:82px 24px 56px;max-width:760px;background:#f7f7f3;color:#202020;font:19px/1.72 -apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:anywhere}h1{font:700 2em/1.12 Georgia,serif;letter-spacing:-.03em;margin:0 0 12px}.newsi-meta{color:#858585;font-size:13px;margin-bottom:28px}#newsi-content{font-size:calc(19px * var(--newsi-text-scale))}#newsi-content p{margin:0 0 1.25em}#newsi-content h2,#newsi-content h3{line-height:1.2;margin:1.5em 0 .6em}#newsi-content img,#newsi-content video{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:10px}#newsi-content figure{margin:1.5em 0}#newsi-content figcaption{color:#858585;font-size:.82em;line-height:1.4;margin-top:.5em}#newsi-content a{color:#35638f}#newsi-content blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid #9aabb9;color:#555}#newsi-content table{display:block;max-width:100%;overflow-x:auto}';
@@ -1033,14 +1051,21 @@ private struct ArticleWebReader: UIViewRepresentable {
                 articleBody.innerHTML = content.innerHTML;
                 body.appendChild(articleBody);
                 document.documentElement.replaceChildren(head, body);
-                return true;
+                return { success: true, imageURL: metadataImageURL };
             })();
             """#
             webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    let succeeded = (result as? Bool) == true && error == nil
+                    let payload = result as? [String: Any]
+                    let succeeded = (payload?["success"] as? Bool) == true && error == nil
                     self.readerDocumentReady = succeeded
+                    if succeeded, let rawImage = payload?["imageURL"] as? String,
+                       let imageURL = URL(string: rawImage),
+                       let scheme = imageURL.scheme?.lowercased(),
+                       ["http", "https"].contains(scheme), imageURL.host != nil {
+                        self.onImageFound(imageURL)
+                    }
                     if succeeded, let webView {
                         self.updateTextScale(self.currentTextScale, in: webView)
                     }
