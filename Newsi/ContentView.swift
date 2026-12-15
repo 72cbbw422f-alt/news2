@@ -1299,6 +1299,8 @@ private struct SourcesView: View {
     @State private var showCategoryEditor = false
     @State private var editingCategory: String?
     @State private var categoryName = ""
+    @State private var feedPendingRemoval: NewsFeed?
+    @State private var showRemoveFeedConfirmation = false
 
     private var feedCategories: [String] { store.categories }
 
@@ -1382,6 +1384,11 @@ private struct SourcesView: View {
                                         }
                                     }
                                 }
+                                Divider()
+                                Button("Ta bort källa", systemImage: "trash", role: .destructive) {
+                                    feedPendingRemoval = feed
+                                    showRemoveFeedConfirmation = true
+                                }
                             } label: {
                                 Image(systemName: "folder.badge.gearshape")
                                     .foregroundStyle(.secondary)
@@ -1404,6 +1411,23 @@ private struct SourcesView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .confirmationDialog(
+            "Ta bort RSS-källa?",
+            isPresented: $showRemoveFeedConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Ta bort", role: .destructive) {
+                if let feedPendingRemoval {
+                    store.removeFeed(feedPendingRemoval)
+                }
+                feedPendingRemoval = nil
+            }
+            Button("Avbryt", role: .cancel) {
+                feedPendingRemoval = nil
+            }
+        } message: {
+            Text("Källan tas bort och dess osparade artiklar rensas. Sparade artiklar behålls.")
+        }
         .sheet(isPresented: $showAdd) { AddFeedView() }
         .sheet(isPresented: $showCategoryEditor) {
             NavigationStack {
