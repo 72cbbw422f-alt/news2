@@ -1203,7 +1203,11 @@ private struct DiscoverView: View {
             if results.isEmpty { loadDirectory() }
         }
         .onDisappear {
+            // A cancelled directory request must not leave the discovery screen
+            // showing a permanent spinner when the user returns to cached results.
             requestTask?.cancel()
+            requestTask = nil
+            isLoading = false
         }
     }
 
