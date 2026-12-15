@@ -867,7 +867,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
                 let imageCandidates = [current["image"]].compactMap { $0 }
                     + summaryCandidates.compactMap(Self.imageFromHTML)
                 let image = imageCandidates.lazy
-                    .compactMap { URL(string: $0, relativeTo: feedURL)?.absoluteURL }
+                    .compactMap { URL(string: $0, relativeTo: self.feedURL)?.absoluteURL }
                     .first { url in
                         ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host != nil
                     }
