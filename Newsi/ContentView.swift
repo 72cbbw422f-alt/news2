@@ -652,6 +652,8 @@ private struct ArticleReaderView: View {
     @State private var extractionSucceeded: Bool?
     @State private var textScale: CGFloat = 1.0
     @State private var showOriginalArticle = false
+    @State private var selectedLinkURL: URL?
+    @State private var showLinkedPage = false
     @State private var showSummary = false
     let article: NewsArticle
 
@@ -664,6 +666,10 @@ private struct ArticleReaderView: View {
             ArticleWebReader(
                 url: currentArticle.link,
                 textScale: textScale,
+                onOpenLink: { url in
+                    selectedLinkURL = url
+                    showLinkedPage = true
+                },
                 onExtractionResult: { succeeded in
                     extractionSucceeded = succeeded
                     if !succeeded {
@@ -715,6 +721,13 @@ private struct ArticleReaderView: View {
             InAppArticleBrowser(url: currentArticle.link)
                 .ignoresSafeArea()
                 .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showLinkedPage, onDismiss: { selectedLinkURL = nil }) {
+            if let selectedLinkURL {
+                InAppArticleBrowser(url: selectedLinkURL)
+                    .ignoresSafeArea()
+                    .presentationDetents([.large])
+            }
         }
     }
 
@@ -816,9 +829,12 @@ private struct ArticleReaderView: View {
 private struct ArticleWebReader: UIViewRepresentable {
     let url: URL
     let textScale: CGFloat
+    let onOpenLink: (URL) -> Void
     let onExtractionResult: (Bool) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onExtractionResult: onExtractionResult) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult)
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -837,11 +853,26 @@ private struct ArticleWebReader: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
+        private let onOpenLink: (URL) -> Void
         private let onExtractionResult: (Bool) -> Void
         private var attemptedExtraction = false
 
-        init(onExtractionResult: @escaping (Bool) -> Void) {
+        init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void) {
+            self.onOpenLink = onOpenLink
             self.onExtractionResult = onExtractionResult
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard navigationAction.navigationType == .linkActivated,
+                  let destination = navigationAction.request.url,
+                  let scheme = destination.scheme?.lowercased(),
+                  ["http", "https"].contains(scheme) else {
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(.cancel)
+            onOpenLink(destination)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
