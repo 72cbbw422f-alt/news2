@@ -171,6 +171,30 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testRSSParserResolvesRelativeArticleImageURL() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Relative image story</title>
+              <link>https://example.com/news/story</link>
+              <description><![CDATA[
+                <img src="../images/article-photo.jpg">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://example.com/images/article-photo.jpg"
+        )
+    }
+
     func testAtomEnclosureIsNotUsedAsArticleLink() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
