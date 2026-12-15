@@ -885,8 +885,8 @@ final class FeedParserTests: XCTestCase {
     func testLegacyCategoriesWithoutSavedIndexAreReturnedInStableOrder() {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiLegacyCategoryOrder-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiLegacyCategoryOrder.\\(identifier)")!
+            .appendingPathComponent("NewsiLegacyCategoryOrder-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiLegacyCategoryOrder.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
 
         store.addFeed(title: "Zulu", urlString: "https://zulu.example.com/feed.xml", category: "Zulu")
