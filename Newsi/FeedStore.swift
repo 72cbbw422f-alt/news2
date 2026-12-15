@@ -938,18 +938,17 @@ final class RSSParser: NSObject, XMLParserDelegate {
         let attributes = ["data-src", "data-original", "data-lazy-src", "data-srcset", "srcset", "src"]
         for attribute in attributes {
             let escapedName = NSRegularExpression.escapedPattern(for: attribute)
-            let pattern = "(?i)\\\\s" + escapedName + "\\\\s*=\\\\s*[\\\"']([^\\\"']+)[\\\"']"
-            guard let range = tag.range(of: pattern, options: .regularExpression) else { continue }
-            let rawValue = String(tag[range])
-            guard let valueRange = rawValue.range(of: "[\\\"']([^\\\"']+)[\\\"']", options: .regularExpression) else { continue }
-            var value = String(rawValue[valueRange]).trimmingCharacters(in: CharacterSet(charactersIn: "\\\"'"))
+            let pattern = "(?i)\\s" + escapedName + "\\s*=\\s*(['\"])(.*?)\\1"
+            guard let expression = try? NSRegularExpression(pattern: pattern),
+                  let match = expression.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
+                  let valueRange = Range(match.range(at: 2), in: tag) else { continue }
+
+            var value = String(tag[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
             if attribute.hasSuffix("srcset") {
                 value = value.split(separator: ",", maxSplits: 1).first
-                    .map { String($0).split(whereSeparator: \\.isWhitespace).first.map(String.init) ?? "" } ?? ""
+                    .map { String($0).split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "" } ?? ""
             }
-            value = value
-                .replacingOccurrences(of: "&amp;", with: "&")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            value = value.replacingOccurrences(of: "&amp;", with: "&")
             if !value.isEmpty,
                !value.lowercased().hasPrefix("data:"),
                !value.lowercased().hasPrefix("javascript:") {
