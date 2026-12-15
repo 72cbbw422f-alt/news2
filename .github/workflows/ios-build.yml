@@ -1,0 +1,94 @@
+name: iOS build
+
+concurrency:
+  group: newsi-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install iOS Simulator runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          if xcrun simctl list runtimes | grep -q "iOS"; then
+            echo "An iOS Simulator runtime is already installed."
+            exit 0
+          fi
+
+          for attempt in 1 2 3; do
+            echo "Downloading iOS Simulator runtime (attempt ${attempt}/3)..."
+            if xcodebuild -downloadPlatform iOS; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              sleep 30
+            fi
+          done
+
+          echo "Unable to install the iOS Simulator runtime after three attempts."
+          exit 1
+
+      - name: Run unit tests
+        run: |
+          xcodebuild \
+            -project Newsi.xcodeproj \
+            -scheme Newsi \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+
+  package-iphone:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build unsigned iPhone app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Newsi.xcodeproj \
+            -scheme Newsi \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/NewsiDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/NewsiDerivedData/Build/Products/Release-iphoneos/Newsi.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/Newsi.app"
+          cd "$RUNNER_TEMP/ipa"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/Newsi-unsigned.ipa" Payload
+          test -s "$GITHUB_WORKSPACE/Newsi-unsigned.ipa"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Newsi-unsigned-IPA
+          path: Newsi-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

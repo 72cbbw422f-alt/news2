@@ -1,0 +1,47 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+    A10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewsiApp.swift; sourceTree = "<group>"; };
+    A10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedStore.swift; sourceTree = "<group>"; };
+    A10000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+    A10000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+    B10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedParserTests.swift; sourceTree = "<group>"; };
+    B10000000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NewsiTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+    B10000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
+    A10000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Newsi.app; sourceTree = BUILT_PRODUCTS_DIR; };
+    A10000000000000000000005 = {isa = PBXGroup; children = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000003, A10000000000000000000016,); path = Newsi; sourceTree = "<group>"; };
+    B10000000000000000000004 = {isa = PBXGroup; children = (B10000000000000000000001,); path = NewsiTests; sourceTree = "<group>"; };
+    A10000000000000000000006 = {isa = PBXGroup; children = (A10000000000000000000005, B10000000000000000000004, A10000000000000000000007,); sourceTree = "<group>"; };
+    A10000000000000000000007 = {isa = PBXGroup; children = (A10000000000000000000004, B10000000000000000000002,); name = Products; sourceTree = "<group>"; };
+    B10000000000000000000005 = {isa = PBXBuildFile; fileRef = B10000000000000000000001; };
+    B10000000000000000000006 = {isa = PBXBuildFile; fileRef = B10000000000000000000003; };
+    A10000000000000000000008 = {isa = PBXBuildFile; fileRef = A10000000000000000000001; };
+    A10000000000000000000009 = {isa = PBXBuildFile; fileRef = A10000000000000000000002; };
+    A1000000000000000000000A = {isa = PBXBuildFile; fileRef = A10000000000000000000003; };
+    A10000000000000000000017 = {isa = PBXBuildFile; fileRef = A10000000000000000000016; };
+    A1000000000000000000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000008, A10000000000000000000009, A1000000000000000000000A,); runOnlyForDeploymentPostprocessing = 0; };
+    A1000000000000000000000C = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    A1000000000000000000000D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000017,); runOnlyForDeploymentPostprocessing = 0; };
+    B10000000000000000000007 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000005,); runOnlyForDeploymentPostprocessing = 0; };
+    B10000000000000000000008 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000006,); runOnlyForDeploymentPostprocessing = 0; };
+    B10000000000000000000009 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    A1000000000000000000000E = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000013; buildPhases = (A1000000000000000000000C, A1000000000000000000000B, A1000000000000000000000D,); buildRules = (); dependencies = (); name = Newsi; productName = Newsi; productReference = A10000000000000000000004; productType = "com.apple.product-type.application"; };
+    B1000000000000000000000A = {isa = PBXContainerItemProxy; containerPortal = A1000000000000000000000F; proxyType = 1; remoteGlobalIDString = A1000000000000000000000E; remoteInfo = Newsi; };
+    B1000000000000000000000B = {isa = PBXTargetDependency; target = A1000000000000000000000E; targetProxy = B1000000000000000000000A; };
+    B1000000000000000000000C = {isa = PBXNativeTarget; buildConfigurationList = B1000000000000000000000F; buildPhases = (B10000000000000000000008, B10000000000000000000007, B10000000000000000000009,); buildRules = (); dependencies = (B1000000000000000000000B,); name = NewsiTests; productName = NewsiTests; productReference = B10000000000000000000002; productType = "com.apple.product-type.bundle.unit-test"; };
+    A1000000000000000000000F = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600;}; buildConfigurationList = A10000000000000000000014; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A10000000000000000000006; productRefGroup = A10000000000000000000007; projectDirPath = ""; projectRoot = ""; targets = (A1000000000000000000000E, B1000000000000000000000C,); };
+    A10000000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO;ENABLE_TESTABILITY = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = Newsi; INFOPLIST_KEY_UILaunchScreen_Generation = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = se.newsi.app; PRODUCT_NAME = "$(TARGET_NAME)"; ASSETCATALOG_COMPILER_APPICON_NAME = NewsiAppIcon; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+    A10000000000000000000011 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO;CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = Newsi; INFOPLIST_KEY_UILaunchScreen_Generation = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = se.newsi.app; PRODUCT_NAME = "$(TARGET_NAME)"; ASSETCATALOG_COMPILER_APPICON_NAME = NewsiAppIcon; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+    A10000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO;IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Debug; };
+    A10000000000000000000015 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO;IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Release; };
+    B1000000000000000000000D = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO;BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = se.newsi.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Newsi.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Newsi"; TEST_TARGET_NAME = Newsi; }; name = Debug; };
+    B1000000000000000000000E = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO;BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = se.newsi.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Newsi.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Newsi"; TEST_TARGET_NAME = Newsi; }; name = Release; };
+    B1000000000000000000000F = {isa = XCConfigurationList; buildConfigurations = (B1000000000000000000000D, B1000000000000000000000E,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+    A10000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000010, A10000000000000000000011,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+    A10000000000000000000014 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000012, A10000000000000000000015,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  };
+  rootObject = A1000000000000000000000F;
+}

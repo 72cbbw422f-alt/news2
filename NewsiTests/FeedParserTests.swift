@@ -1,0 +1,1250 @@
+import XCTest
+@testable import Newsi
+
+final class FeedParserTests: XCTestCase {
+    private let feedURL = URL(string: "https://example.com/feed.xml")!
+
+    func testAtomEnclosureIsNotUsedAsArticleLink() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <title>Atom story</title>
+            <link rel="enclosure" href="https://example.com/audio.mp3" type="audio/mpeg"/>
+            <link rel="alternate" href="https://example.com/story"/>
+            <updated>2026-12-11T10:00:00Z</updated>
+            <summary>Story summary</summary>
+          </entry>
+        </feed>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertEqual(articles?.first?.link.absoluteString, "https://example.com/story")
+        XCTAssertEqual(articles?.first?.title, "Atom story")
+        let expectedDate = ISO8601DateFormatter().date(from: "2026-12-11T10:00:00Z")
+        XCTAssertEqual(articles?.first?.publishedAt, expectedDate)
+    }
+
+    func testRSSPubDateParsesRFC822Timezone() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Timezone story</title>
+              <link>https://example.com/timezone</link>
+              <pubDate>Wed, 02 Oct 2002 13:00:00 -0500</pubDate>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+        let expectedDate = ISO8601DateFormatter().date(from: "2002-10-02T18:00:00Z")
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertEqual(articles?.first?.publishedAt, expectedDate)
+    }
+
+    func testRSSNestedDescriptionRetainsReadableText() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Nested story</title>
+              <link>https://example.com/nested</link>
+              <description><![CDATA[<p>First paragraph</p><div>Second paragraph</div>]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertTrue(articles?.first?.plainSummary.contains("First paragraph") == true)
+        XCTAssertTrue(articles?.first?.plainSummary.contains("Second paragraph") == true)
+        XCTAssertTrue(articles?.first?.plainSummary.contains("\n\n") == true)
+    }
+
+    func testOPMLPreservesNestedFolderCategories() throws {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Technology">
+              <outline title="Apple">
+                <outline text="Mac news" xmlUrl="https://example.com/mac.xml"/>
+              </outline>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try OPMLParser.parse(data: Data(xml.utf8))
+
+        XCTAssertEqual(result.feeds.count, 1)
+        XCTAssertEqual(result.feeds.first?.title, "Mac news")
+        XCTAssertEqual(result.feeds.first?.category, "Technology / Apple")
+        XCTAssertEqual(result.invalid, 0)
+    }
+
+    func testOPMLCountsEmptyFeedAddressAsInvalid() throws {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Broken feed" xmlUrl=""/>
+          </body>
+        </opml>
+        """
+
+        let result = try OPMLParser.parse(data: Data(xml.utf8))
+
+        XCTAssertTrue(result.feeds.isEmpty)
+        XCTAssertEqual(result.invalid, 1)
+    }
+
+    func testAudioEnclosureIsNotUsedAsArticleImage() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Podcast item</title>
+              <link>https://example.com/podcast-story</link>
+              <enclosure url="https://example.com/audio.mp3" type="audio/mpeg"/>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertNil(articles?.first?.imageURL)
+    }
+
+    func testImageEnclosureIsUsedAsArticleImage() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+          <channel>
+            <item>
+              <title>Photo story</title>
+              <link>https://example.com/photo-story</link>
+              <media:content url="https://example.com/photo.jpg" type="image/jpeg"/>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://example.com/photo.jpg")
+    }
+
+    func testHTMLImageUsesRealSrcInsteadOfLazyDataSrc() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Image story</title>
+              <link>https://example.com/image-story</link>
+              <description><![CDATA[<img data-src="https://example.com/lazy.jpg" src="https://example.com/real.jpg">]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://example.com/real.jpg")
+    }
+
+    func testHTMLDataSrcWithoutSrcIsNotUsedAsArticleImage() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Lazy image story</title>
+              <link>https://example.com/lazy-image-story</link>
+              <description><![CDATA[<img data-src="https://example.com/lazy.jpg">]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertNil(articles?.first?.imageURL)
+    }
+
+    func testHTMLRelativeImageURLResolvesAgainstFeedURL() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Relative image story</title>
+              <link>https://example.com/relative-image-story</link>
+              <description><![CDATA[<img src="/images/story.jpg">]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://example.com/images/story.jpg")
+    }
+
+    func testSameGuidFromDifferentFeedsGetsSeparateArticleIDs() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Shared story</title>
+              <guid>story-123</guid>
+              <link>https://example.com/shared-story</link>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let firstFeed = RSSParser.parse(data: Data(xml.utf8), source: "First", feedURL: feedURL)
+        let secondFeedURL = URL(string: "https://another.example/feed.xml")!
+        let secondFeed = RSSParser.parse(data: Data(xml.utf8), source: "Second", feedURL: secondFeedURL)
+
+        XCTAssertEqual(firstFeed?.count, 1)
+        XCTAssertEqual(secondFeed?.count, 1)
+        XCTAssertNotEqual(firstFeed?.first?.id, secondFeed?.first?.id)
+        XCTAssertTrue(firstFeed?.first?.id.contains("story-123") == true)
+        XCTAssertTrue(secondFeed?.first?.id.contains("story-123") == true)
+    }
+
+    func testParserAttachesStableSourceFeedIdentity() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Same display name story</title>
+              <link>https://example.com/same-name-story</link>
+            </item>
+          </channel>
+        </rss>
+        """
+        let firstFeedID = UUID()
+        let secondFeedID = UUID()
+
+        let first = RSSParser.parse(
+            data: Data(xml.utf8), source: "Same source name",
+            feedURL: feedURL, sourceFeedID: firstFeedID
+        )
+        let second = RSSParser.parse(
+            data: Data(xml.utf8), source: "Same source name",
+            feedURL: URL(string: "https://another.example/feed.xml")!,
+            sourceFeedID: secondFeedID
+        )
+
+        XCTAssertEqual(first?.first?.sourceFeedID, firstFeedID)
+        XCTAssertEqual(second?.first?.sourceFeedID, secondFeedID)
+        XCTAssertNotEqual(first?.first?.sourceFeedID, second?.first?.sourceFeedID)
+    }
+
+    func testLegacyArticleJSONDecodesWithoutSourceFeedIdentity() throws {
+        let legacyJSON = """
+        {
+          "id": "legacy-feed|story-1",
+          "title": "Legacy headline",
+          "summary": "Legacy summary",
+          "link": "https://example.com/legacy-story",
+          "source": "Legacy source",
+          "publishedAt": 0,
+          "imageURL": null,
+          "isRead": false,
+          "isSaved": true
+        }
+        """
+
+        let article = try JSONDecoder().decode(NewsArticle.self, from: Data(legacyJSON.utf8))
+
+        XCTAssertEqual(article.id, "legacy-feed|story-1")
+        XCTAssertEqual(article.title, "Legacy headline")
+        XCTAssertNil(article.sourceFeedID)
+        XCTAssertFalse(article.isRead)
+        XCTAssertTrue(article.isSaved)
+    }
+
+    @MainActor
+    private func makeIsolatedStore() -> FeedStore {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiTests.\(identifier)")!
+        return FeedStore(storageDirectory: directory, defaults: defaults)
+    }
+
+    @MainActor
+    func testFirstSeenAtIsSetOnceAndPreservedAcrossRefreshAndRelaunch() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiFirstSeenTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiFirstSeenTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let publishedAt = Date(timeIntervalSince1970: 1_600_000_000)
+        let article = NewsArticle(
+            id: "first-seen-feed|story-1",
+            title: "First discovery",
+            summary: "Summary",
+            link: URL(string: "https://example.com/first-discovery")!,
+            source: "Example",
+            publishedAt: publishedAt,
+            imageURL: nil
+        )
+
+        XCTAssertTrue(store.merge([article]))
+        let firstSeen = store.articles.first?.firstSeenAt
+        XCTAssertNotNil(firstSeen)
+        XCTAssertGreaterThan(firstSeen ?? .distantPast, publishedAt)
+
+        let refreshed = NewsArticle(
+            id: article.id,
+            title: "Updated headline",
+            summary: article.summary,
+            link: article.link,
+            source: article.source,
+            publishedAt: publishedAt,
+            imageURL: nil
+        )
+        XCTAssertTrue(store.merge([refreshed]))
+        XCTAssertEqual(store.articles.first?.firstSeenAt, firstSeen)
+
+        // Persist through the same save path used by user-visible article changes.
+        store.markRead(refreshed)
+
+        let relaunched = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertEqual(relaunched.articles.first?.firstSeenAt, firstSeen)
+    }
+
+    @MainActor
+    func testSearchIgnoresCaseDiacriticsAndSurroundingWhitespace() {
+        let store = makeIsolatedStore()
+        let article = NewsArticle(
+            id: "search-feed|cafe-story",
+            title: "Café öppnar nytt bibliotek",
+            summary: "En artikel om läsning och kultur.",
+            link: URL(string: "https://example.com/cafe-story")!,
+            source: "Nyheter från Malmö",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil
+        )
+
+        XCTAssertTrue(store.merge([article]))
+        XCTAssertTrue(store.matchesSearch(article, query: "  CAFE  "))
+        XCTAssertTrue(store.matchesSearch(article, query: "MALMO"))
+        XCTAssertTrue(store.matchesSearch(article, query: "KULTUR"))
+        XCTAssertFalse(store.matchesSearch(article, query: "Göteborg"))
+        XCTAssertTrue(store.matchesSearch(article, query: "   "))
+    }
+
+    @MainActor
+    func testSearchIndexUpdatesWhenArticleMetadataChanges() {
+        let store = makeIsolatedStore()
+        let original = NewsArticle(
+            id: "search-feed|updated-story",
+            title: "Old headline",
+            summary: "Old summary",
+            link: URL(string: "https://example.com/updated-story")!,
+            source: "Example News",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil
+        )
+        XCTAssertTrue(store.merge([original]))
+        XCTAssertTrue(store.matchesSearch(original, query: "old headline"))
+
+        let refreshed = NewsArticle(
+            id: original.id,
+            title: "New headline",
+            summary: "New summary",
+            link: original.link,
+            source: original.source,
+            publishedAt: original.publishedAt,
+            imageURL: nil
+        )
+        XCTAssertTrue(store.merge([refreshed]))
+        XCTAssertTrue(store.matchesSearch(refreshed, query: "new headline"))
+        XCTAssertTrue(store.matchesSearch(refreshed, query: "new summary"))
+        XCTAssertFalse(store.matchesSearch(refreshed, query: "old headline"))
+    }
+
+    @MainActor
+    func testFailedFeedRefreshPreservesCachedAndSavedArticles() async {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiFailedRefreshTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiFailedRefreshTests.\(identifier)")!
+        let failingLoader: @Sendable (NewsFeed) async -> [NewsArticle]? = { _ in nil }
+        let store = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: failingLoader)
+        let cached = NewsArticle(
+            id: "cached-feed|offline-story",
+            title: "Sparad artikel från tidigare hämtning",
+            summary: "Det här innehållet ska finnas kvar när källan ligger nere.",
+            link: URL(string: "https://example.com/offline-story")!,
+            source: "Offline News",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil,
+            isRead: false,
+            isSaved: true
+        )
+        XCTAssertTrue(store.merge([cached]))
+        store.markRead(cached)
+
+        await store.refresh()
+
+        XCTAssertEqual(store.articles.map(\.id), [cached.id])
+        XCTAssertTrue(store.articles.first?.isSaved == true)
+        XCTAssertTrue(store.articles.first?.isRead == true)
+
+        let reloaded = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: failingLoader)
+        XCTAssertEqual(reloaded.articles.map(\.id), [cached.id])
+        XCTAssertTrue(reloaded.articles.first?.isSaved == true)
+        XCTAssertTrue(reloaded.articles.first?.isRead == true)
+    }
+
+    @MainActor
+    func testMalformedRSSRefreshPreservesCacheAndDoesNotAdvanceLastUpdated() async {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiMalformedRefreshTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiMalformedRefreshTests.\(identifier)")!
+        let malformedData = Data("<html><body>Temporary server error</body></html>".utf8)
+        let malformedLoader: @Sendable (NewsFeed) async -> [NewsArticle]? = { feed in
+            RSSParser.parse(data: malformedData, source: feed.title, feedURL: feed.url)
+        }
+        let store = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: malformedLoader)
+        let cached = NewsArticle(
+            id: "malformed-feed|cached-story",
+            title: "Sparad artikel före trasigt RSS-svar",
+            summary: "Det tidigare innehållet ska skyddas.",
+            link: URL(string: "https://example.com/cached-story")!,
+            source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil,
+            isRead: false,
+            isSaved: true
+        )
+        XCTAssertTrue(store.merge([cached]))
+        store.markRead(cached)
+
+        await store.refresh()
+
+        XCTAssertEqual(store.articles.map(\.id), [cached.id])
+        XCTAssertTrue(store.articles.first?.isSaved == true)
+        XCTAssertTrue(store.articles.first?.isRead == true)
+        XCTAssertNil(store.lastUpdated)
+    }
+
+    @MainActor
+    func testEmptySuccessfulFeedDoesNotDeletePreviouslyCachedArticles() async {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiEmptyFeedTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiEmptyFeedTests.\(identifier)")!
+        let emptyLoader: @Sendable (NewsFeed) async -> [NewsArticle]? = { _ in [] }
+        let store = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: emptyLoader)
+        let cached = NewsArticle(
+            id: "empty-feed|previous-story",
+            title: "Tidigare artikel",
+            summary: "Ska inte raderas av ett tomt svar.",
+            link: URL(string: "https://example.com/previous-story")!,
+            source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil,
+            isRead: false,
+            isSaved: true
+        )
+        XCTAssertTrue(store.merge([cached]))
+        store.markRead(cached)
+
+        await store.refresh()
+
+        XCTAssertEqual(store.articles.map(\.id), [cached.id])
+        XCTAssertTrue(store.articles.first?.isSaved == true)
+        XCTAssertTrue(store.articles.first?.isRead == true)
+    }
+
+    @MainActor
+    func testPartialFeedFailureKeepsCachedArticlesAndMergesSuccessfulFeed() async {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiPartialRefreshTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiPartialRefreshTests.\(identifier)")!
+        let fresh = NewsArticle(
+            id: "successful-feed|fresh-story",
+            title: "Ny artikel från fungerande källa",
+            summary: "Nytt innehåll.",
+            link: URL(string: "https://example.com/fresh-story")!,
+            source: "SVT Nyheter",
+            publishedAt: Date(timeIntervalSince1970: 1_900_000_000),
+            imageURL: nil
+        )
+        let partialLoader: @Sendable (NewsFeed) async -> [NewsArticle]? = { feed in
+            feed.title == "SVT Nyheter" ? [fresh] : nil
+        }
+        let store = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: partialLoader)
+        let cached = NewsArticle(
+            id: "offline-feed|old-story",
+            title: "Befintlig artikel från otillgänglig källa",
+            summary: "Ska ligga kvar.",
+            link: URL(string: "https://example.com/old-story")!,
+            source: "Offline Feed",
+            publishedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            imageURL: nil,
+            isRead: false,
+            isSaved: true
+        )
+        XCTAssertTrue(store.merge([cached]))
+        store.markRead(cached)
+
+        await store.refresh()
+
+        XCTAssertEqual(Set(store.articles.map(\.id)), Set([cached.id, fresh.id]))
+        XCTAssertTrue(store.articles.first(where: { $0.id == cached.id })?.isSaved == true)
+        XCTAssertTrue(store.articles.first(where: { $0.id == cached.id })?.isRead == true)
+        XCTAssertTrue(store.articles.contains(where: { $0.id == fresh.id }))
+    }
+
+    @MainActor
+    func testMarkingAlreadyReadArticleDoesNotRewriteArticleStore() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiNoOpPersistenceTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiNoOpPersistenceTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let article = NewsArticle(
+            id: "no-op-feed|story-1",
+            title: "No-op persistence story",
+            summary: "Summary",
+            link: URL(string: "https://example.com/no-op-story")!,
+            source: "No-op source",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil
+        )
+
+        store.merge([article])
+        store.markRead(article)
+
+        let articlesFile = directory.appendingPathComponent("articles.json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: articlesFile.path))
+
+        let sentinelDate = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes(
+            [.modificationDate: sentinelDate],
+            ofItemAtPath: articlesFile.path
+        )
+
+        // The article is already read. This must not trigger another disk write.
+        store.markRead(article)
+
+        let unchangedAttributes = try FileManager.default.attributesOfItem(atPath: articlesFile.path)
+        XCTAssertEqual(unchangedAttributes[.modificationDate] as? Date, sentinelDate)
+
+        // A real state change must still be persisted.
+        store.markUnread(article)
+        let changedAttributes = try FileManager.default.attributesOfItem(atPath: articlesFile.path)
+        XCTAssertNotEqual(changedAttributes[.modificationDate] as? Date, sentinelDate)
+
+        let relaunchedStore = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertFalse(relaunchedStore.articles.first?.isRead ?? true)
+    }
+
+    @MainActor
+    func testMergeSkipsUnchangedArticlesAndReportsRealChanges() {
+        let store = makeIsolatedStore()
+        let article = NewsArticle(
+            id: "merge-feed|story-1",
+            title: "Stable headline",
+            summary: "Stable summary",
+            link: URL(string: "https://example.com/stable-story")!,
+            source: "Stable source",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil
+        )
+
+        XCTAssertTrue(store.merge([article]), "The first merge should add the article.")
+        XCTAssertFalse(store.merge([article]), "An identical refresh should not publish a new article state.")
+
+        var updatedArticle = article
+        updatedArticle = NewsArticle(
+            id: article.id,
+            title: article.title,
+            summary: "Updated summary",
+            link: article.link,
+            source: article.source,
+            publishedAt: article.publishedAt,
+            imageURL: article.imageURL,
+            isRead: article.isRead,
+            isSaved: article.isSaved
+        )
+        XCTAssertTrue(store.merge([updatedArticle]), "A real metadata change must be applied.")
+        XCTAssertEqual(store.articles.first?.summary, "Updated summary")
+    }
+
+    @MainActor
+    func testMergeUsesStableOrderForArticlesWithSamePublicationDate() {
+        let store = makeIsolatedStore()
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = NewsArticle(
+            id: "feed|alpha",
+            title: "Alpha",
+            summary: "Alpha summary",
+            link: URL(string: "https://example.com/alpha")!,
+            source: "Example",
+            publishedAt: date,
+            imageURL: nil
+        )
+        let second = NewsArticle(
+            id: "feed|beta",
+            title: "Beta",
+            summary: "Beta summary",
+            link: URL(string: "https://example.com/beta")!,
+            source: "Example",
+            publishedAt: date,
+            imageURL: nil
+        )
+
+        XCTAssertTrue(store.merge([first, second]))
+        let originalOrder = store.articles.map(\.id)
+        XCTAssertEqual(originalOrder, ["feed|alpha", "feed|beta"])
+
+        XCTAssertFalse(store.merge([second, first]))
+        XCTAssertEqual(store.articles.map(\.id), originalOrder)
+    }
+
+    @MainActor
+    func testArticleOrderWithEqualDatesSurvivesStoreRelaunch() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiStableReloadOrder-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiStableReloadOrder.\(identifier)")!
+        let firstStore = FeedStore(storageDirectory: directory, defaults: defaults)
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let articles = ["feed|zeta", "feed|alpha", "feed|mu"].map { id in
+            NewsArticle(
+                id: id,
+                title: id,
+                summary: "Summary",
+                link: URL(string: "https://example.com/\(id)")!,
+                source: "Example",
+                publishedAt: date,
+                imageURL: nil
+            )
+        }
+
+        XCTAssertTrue(firstStore.merge(articles))
+        let expectedOrder = ["feed|alpha", "feed|mu", "feed|zeta"]
+        XCTAssertEqual(firstStore.articles.map(\.id), expectedOrder)
+
+        // merge builds the in-memory result; a user-state change exercises the
+        // normal article persistence path before simulating a relaunch.
+        firstStore.markRead(articles[0])
+
+        let relaunchedStore = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertEqual(relaunchedStore.articles.map(\.id), expectedOrder)
+    }
+
+    @MainActor
+    func testMergeDeduplicatesSyndicatedArticleAndPreservesSavedState() {
+        let store = makeIsolatedStore()
+        let articleURL = URL(string: "https://example.com/shared-story")!
+        let original = NewsArticle(
+            id: "first-feed|story-123",
+            title: "Original headline",
+            summary: "Original summary",
+            link: articleURL,
+            source: "First feed",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil,
+            isRead: true,
+            isSaved: true
+        )
+        let syndicated = NewsArticle(
+            id: "second-feed|story-123",
+            title: "Updated headline",
+            summary: "Updated summary",
+            link: articleURL,
+            source: "Second feed",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_100),
+            imageURL: URL(string: "https://example.com/story.jpg"),
+            isRead: false,
+            isSaved: false
+        )
+
+        store.merge([original])
+        store.merge([syndicated])
+
+        XCTAssertEqual(store.articles.count, 1)
+        XCTAssertEqual(store.articles.first?.id, original.id)
+        XCTAssertEqual(store.articles.first?.source, original.source)
+        XCTAssertEqual(store.articles.first?.title, syndicated.title)
+        XCTAssertEqual(store.articles.first?.imageURL, syndicated.imageURL)
+        XCTAssertTrue(store.articles.first?.isRead == true)
+        XCTAssertTrue(store.articles.first?.isSaved == true)
+    }
+
+    @MainActor
+    func testMergePreservesSourceFeedIdentityAcrossRefreshAndRelaunch() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiSourceIdentityReload-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiSourceIdentityReload.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let feedID = UUID()
+        let original = NewsArticle(
+            id: "https://example.com/feed.xml|story-identity",
+            title: "Original headline",
+            summary: "Original summary",
+            link: URL(string: "https://example.com/story-identity")!,
+            source: "Same display name",
+            sourceFeedID: feedID,
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil
+        )
+        let refreshed = NewsArticle(
+            id: original.id,
+            title: "Updated headline",
+            summary: "Updated summary",
+            link: original.link,
+            source: original.source,
+            sourceFeedID: feedID,
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_100),
+            imageURL: nil
+        )
+
+        XCTAssertTrue(store.merge([original]))
+        XCTAssertTrue(store.merge([refreshed]))
+        XCTAssertEqual(store.articles.count, 1)
+        XCTAssertEqual(store.articles.first?.sourceFeedID, feedID)
+        XCTAssertEqual(store.articles.first?.title, "Updated headline")
+
+        // Persist the merged cache through the same user-state write path used
+        // by read/saved actions before simulating a relaunch.
+        store.markRead(refreshed)
+
+        let relaunchedStore = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertEqual(relaunchedStore.articles.first?.sourceFeedID, feedID)
+        XCTAssertEqual(relaunchedStore.articles.first?.title, "Updated headline")
+    }
+
+    @MainActor
+    func testMergeKeepsSyndicatedArticleUnreadIfOriginalWasUnread() {
+        let store = makeIsolatedStore()
+        let articleURL = URL(string: "https://example.com/unread-story")!
+        let original = NewsArticle(
+            id: "first-feed|unread-123",
+            title: "Unread story",
+            summary: "Summary",
+            link: articleURL,
+            source: "First feed",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil,
+            isRead: false,
+            isSaved: false
+        )
+        let syndicated = NewsArticle(
+            id: "second-feed|unread-123",
+            title: "Unread story syndicated",
+            summary: "Summary",
+            link: articleURL,
+            source: "Second feed",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_100),
+            imageURL: nil,
+            isRead: true,
+            isSaved: false
+        )
+
+        store.merge([original])
+        store.merge([syndicated])
+
+        XCTAssertEqual(store.articles.count, 1)
+        XCTAssertFalse(store.articles.first?.isRead ?? true)
+    }
+    @MainActor
+    func testOPMLImportSkipsExistingURLsAndPersistsNewFeeds() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLImportTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLImportTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        store.addFeed(
+            title: "Existing source",
+            urlString: "https://example.com/existing.xml",
+            category: "Original"
+        )
+
+        let opml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Imported">
+              <outline text="Duplicate" xmlUrl="HTTPS://EXAMPLE.COM/existing.xml#section"/>
+              <outline text="New source" xmlUrl="https://news.example.com/feed.xml"/>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try store.importOPML(data: Data(opml.utf8))
+
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.duplicates, 1)
+        XCTAssertEqual(result.invalid, 0)
+        XCTAssertEqual(store.feeds.count, 5)
+        XCTAssertTrue(store.hasFeed(urlString: "https://news.example.com/feed.xml"))
+        XCTAssertEqual(store.feeds.first(where: { $0.url.host == "news.example.com" })?.category, "Imported")
+
+        let relaunchedStore = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertEqual(relaunchedStore.feeds.count, 5)
+        XCTAssertTrue(relaunchedStore.hasFeed(urlString: "https://example.com/existing.xml"))
+        XCTAssertTrue(relaunchedStore.hasFeed(urlString: "https://news.example.com/feed.xml"))
+    }
+
+    @MainActor
+    func testOPMLImportRejectsUnsupportedSchemesAndKeepsValidFeeds() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLValidationTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLValidationTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let opml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Unsafe FTP" xmlUrl="ftp://example.com/feed.xml"/>
+            <outline text="Unsafe JavaScript" xmlUrl="javascript:alert(1)"/>
+            <outline text="Valid HTTPS" xmlUrl="https://news.example.com/feed.xml"/>
+          </body>
+        </opml>
+        """
+
+        let result = try store.importOPML(data: Data(opml.utf8))
+
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.duplicates, 0)
+        XCTAssertEqual(result.invalid, 2)
+        XCTAssertTrue(store.hasFeed(urlString: "https://news.example.com/feed.xml"))
+        XCTAssertFalse(store.feeds.contains { $0.url.scheme == "ftp" || $0.url.scheme == "javascript" })
+    }
+
+    @MainActor
+    func testAddFeedUsesCanonicalCategoryAndFallbackForBlankCategory() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiAddFeedCategoryTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiAddFeedCategoryTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        store.createCategory("Teknik")
+        store.addFeed(
+            title: "First source",
+            urlString: "https://first.example.com/feed.xml",
+            category: "  teknik  "
+        )
+        store.addFeed(
+            title: "Second source",
+            urlString: "https://second.example.com/feed.xml",
+            category: "   "
+        )
+
+        XCTAssertEqual(
+            store.feeds.first(where: { $0.url.host == "first.example.com" })?.category,
+            "Teknik"
+        )
+        XCTAssertEqual(
+            store.feeds.first(where: { $0.url.host == "second.example.com" })?.category,
+            "Okategoriserade"
+        )
+        XCTAssertEqual(
+            store.categories.filter { $0.localizedCaseInsensitiveCompare("Teknik") == .orderedSame }.count,
+            1
+        )
+
+        let relaunched = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertEqual(
+            relaunched.feeds.first(where: { $0.url.host == "first.example.com" })?.category,
+            "Teknik"
+        )
+        XCTAssertEqual(
+            relaunched.feeds.first(where: { $0.url.host == "second.example.com" })?.category,
+            "Okategoriserade"
+        )
+    }
+
+    @MainActor
+    func testSettingFeedToCurrentValueDoesNotRewriteFeedStore() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiFeedNoOpTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiFeedNoOpTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        store.addFeed(
+            title: "No-op preference source",
+            urlString: "https://example.com/no-op-preference.xml",
+            category: "Tests"
+        )
+        let feed = try XCTUnwrap(store.feeds.first(where: { $0.url.host == "example.com" }))
+        let feedsFile = directory.appendingPathComponent("feeds.json")
+        let sentinelDate = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes(
+            [.modificationDate: sentinelDate],
+            ofItemAtPath: feedsFile.path
+        )
+
+        store.setFeed(feed, enabled: feed.isEnabled)
+        let unchangedAttributes = try FileManager.default.attributesOfItem(atPath: feedsFile.path)
+        XCTAssertEqual(unchangedAttributes[.modificationDate] as? Date, sentinelDate)
+
+        store.setFeed(feed, enabled: !feed.isEnabled)
+        let changedAttributes = try FileManager.default.attributesOfItem(atPath: feedsFile.path)
+        XCTAssertNotEqual(changedAttributes[.modificationDate] as? Date, sentinelDate)
+    }
+
+    @MainActor
+    func testFeedsAndSavedArticlesSurviveStoreRecreation() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiPersistenceTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiPersistenceTests.\(identifier)")!
+        let firstStore = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        firstStore.addFeed(
+            title: "Persistence source",
+            urlString: "https://example.com/persistence.xml",
+            category: "Test"
+        )
+        if let source = firstStore.feeds.first(where: { $0.url.host == "example.com" && $0.category == "Test" }) {
+            firstStore.setFeed(source, enabled: false)
+        }
+
+        let article = NewsArticle(
+            id: "persistence-feed|article-1",
+            title: "Persistent headline",
+            summary: "Persistent summary",
+            link: URL(string: "https://example.com/persistent-story")!,
+            source: "Persistence source",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil
+        )
+        firstStore.merge([article])
+        firstStore.markRead(article)
+        firstStore.toggleSaved(article)
+
+        let relaunchedStore = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        XCTAssertTrue(relaunchedStore.hasFeed(urlString: "https://example.com/persistence.xml"))
+        XCTAssertEqual(relaunchedStore.feeds.first(where: { $0.url.absoluteString == "https://example.com/persistence.xml" })?.isEnabled, false)
+        XCTAssertEqual(relaunchedStore.savedArticles.count, 1)
+        XCTAssertEqual(relaunchedStore.savedArticles.first?.title, "Persistent headline")
+        XCTAssertTrue(relaunchedStore.savedArticles.first?.isSaved == true)
+        XCTAssertTrue(relaunchedStore.savedArticles.first?.isRead == true)
+    }
+
+
+    @MainActor
+    func testSavedArticlesAreNotEvictedWhenRecentCacheExceedsLimit() {
+        let store = makeIsolatedStore()
+        let savedArticle = NewsArticle(
+            id: "saved-feed|keep-me",
+            title: "Keep this saved article",
+            summary: "Saved summary",
+            link: URL(string: "https://example.com/keep-me")!,
+            source: "Saved source",
+            publishedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            imageURL: nil
+        )
+        store.merge([savedArticle])
+        store.toggleSaved(savedArticle)
+
+        let incoming = (0..<510).map { index in
+            NewsArticle(
+                id: "recent-feed|story-\(index)",
+                title: "Recent story \(index)",
+                summary: "Recent summary",
+                link: URL(string: "https://example.com/recent-\(index)")!,
+                source: "Recent source",
+                publishedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(index)),
+                imageURL: nil
+            )
+        }
+        store.merge(incoming)
+
+        XCTAssertEqual(store.savedArticles.count, 1)
+        XCTAssertEqual(store.savedArticles.first?.id, savedArticle.id)
+        XCTAssertEqual(store.articles.count, 501)
+        XCTAssertEqual(store.articles.filter { !$0.isSaved }.count, 500)
+    }
+
+
+    @MainActor
+    func testLegacyUserDefaultsDataMigratesToApplicationSupportFiles() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiMigrationTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiMigrationTests.\(identifier)")!
+
+        let legacyFeed = NewsFeed(
+            title: "Legacy source",
+            url: URL(string: "https://legacy.example.com/feed.xml")!,
+            category: "Legacy",
+            isEnabled: false
+        )
+        let legacyArticle = NewsArticle(
+            id: "legacy-feed|story-1",
+            title: "Legacy saved story",
+            summary: "Migrated summary",
+            link: URL(string: "https://legacy.example.com/story-1")!,
+            source: "Legacy source",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            imageURL: nil,
+            isRead: true,
+            isSaved: true
+        )
+        defaults.set(try JSONEncoder().encode([legacyFeed]), forKey: "newsi.feeds.v1")
+        defaults.set(try JSONEncoder().encode([legacyArticle]), forKey: "newsi.articles.v1")
+
+        let migratedStore = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        XCTAssertEqual(migratedStore.feeds.count, 1)
+        XCTAssertEqual(migratedStore.feeds.first?.title, "Legacy source")
+        XCTAssertFalse(migratedStore.feeds.first?.isEnabled ?? true)
+        XCTAssertEqual(migratedStore.savedArticles.count, 1)
+        XCTAssertEqual(migratedStore.savedArticles.first?.title, "Legacy saved story")
+        XCTAssertTrue(migratedStore.savedArticles.first?.isRead == true)
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("feeds.json").path
+        ))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("articles.json").path
+        ))
+    }
+
+    func testParserIgnoresEntriesWithoutSafeArticleLinks() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Missing link</title>
+            </item>
+            <item>
+              <title>Unsafe link</title>
+              <link>javascript:alert(1)</link>
+            </item>
+            <item>
+              <link>https://example.com/missing-title</link>
+            </item>
+            <item>
+              <title>Valid story</title>
+              <link>https://example.com/valid-story</link>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertEqual(articles?.first?.title, "Valid story")
+        XCTAssertEqual(articles?.first?.link.absoluteString, "https://example.com/valid-story")
+    }
+
+    func testOPMLRejectsNonOPMLXML() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel/></rss>
+        """
+
+        XCTAssertThrowsError(try OPMLParser.parse(data: Data(xml.utf8)))
+    }
+
+    func testOPMLRejectsMalformedXML() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0"><body>
+        """
+
+        XCTAssertThrowsError(try OPMLParser.parse(data: Data(xml.utf8)))
+    }
+
+    func testParserRejectsMalformedXML() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Incomplete story</title>
+              <link>https://example.com/incomplete</link>
+            </item>
+          </channel>
+        """
+
+        XCTAssertNil(RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL))
+    }
+
+    func testParserRejectsNonFeedXML() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <html>
+          <body><h1>Not a feed</h1></body>
+        </html>
+        """
+
+        XCTAssertNil(RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL))
+    }
+
+
+    @MainActor
+    func testCustomCategoriesCanBeCreatedRenamedMovedAndPersisted() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiCategoryTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiCategoryTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        store.createCategory("Film")
+        store.createCategory("Film")
+        XCTAssertTrue(store.categories.contains("Film"))
+
+        let feed = NewsFeed(
+            title: "MovieZine",
+            url: URL(string: "https://moviezine.se/feed")!,
+            category: "Nyheter"
+        )
+        store.feeds.append(feed)
+        store.moveFeed(feed, to: "Film")
+        XCTAssertEqual(store.feeds.first(where: { $0.id == feed.id })?.category, "Film")
+
+        store.renameCategory("Film", to: "Film & TV")
+        XCTAssertTrue(store.categories.contains("Film & TV"))
+        XCTAssertEqual(store.feeds.first(where: { $0.id == feed.id })?.category, "Film & TV")
+
+        let reloaded = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertTrue(reloaded.categories.contains("Film & TV"))
+        XCTAssertEqual(reloaded.feeds.first(where: { $0.id == feed.id })?.category, "Film & TV")
+
+        reloaded.deleteCategory("Film & TV")
+        XCTAssertFalse(reloaded.categories.contains("Film & TV"))
+        XCTAssertEqual(reloaded.feeds.first(where: { $0.id == feed.id })?.category, "Okategoriserade")
+    }
+
+    @MainActor
+    func testEmptyCustomCategorySurvivesRelaunchAndCanBeDeleted() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiEmptyCategoryTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiEmptyCategoryTests.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        store.createCategory("Lokal")
+        XCTAssertTrue(store.categories.contains("Lokal"))
+        XCTAssertFalse(store.feeds.contains { $0.category == "Lokal" })
+
+        let relaunched = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertTrue(relaunched.categories.contains("Lokal"))
+
+        relaunched.deleteCategory("Lokal")
+        XCTAssertFalse(relaunched.categories.contains("Lokal"))
+        let afterDeletion = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertFalse(afterDeletion.categories.contains("Lokal"))
+    }
+
+    @MainActor
+    func testEmptyCategoryCanBeRenamedAndSurvivesRelaunch() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiEmptyCategoryRename-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiEmptyCategoryRename.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        store.createCategory("Lokalt")
+        store.renameCategory("Lokalt", to: "Lokala nyheter")
+
+        XCTAssertFalse(store.categories.contains("Lokalt"))
+        XCTAssertTrue(store.categories.contains("Lokala nyheter"))
+        XCTAssertFalse(store.feeds.contains { $0.category == "Lokala nyheter" })
+
+        let relaunched = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertTrue(relaunched.categories.contains("Lokala nyheter"))
+        XCTAssertFalse(relaunched.categories.contains("Lokalt"))
+    }
+
+    @MainActor
+    func testOPMLImportReusesExistingCategoryIgnoringCaseAndWhitespace() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLCategoryCanonicalization-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLCategoryCanonicalization.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        store.createCategory("Teknik / Apple")
+
+        let opml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="TEKNIK">
+              <outline text=" apple ">
+                <outline text="New source" xmlUrl="https://example.com/new.xml"/>
+              </outline>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try store.importOPML(data: Data(opml.utf8))
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(store.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
+        XCTAssertEqual(store.categories.filter { $0.localizedCaseInsensitiveCompare("Teknik / Apple") == .orderedSame }.count, 1)
+    }
+
+    @MainActor
+    func testNestedOPMLFoldersAreImportedAsCategoryPathAndPersisted() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiNestedOPMLImport-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiNestedOPMLImport.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let opml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Teknik">
+              <outline text="Apple">
+                <outline text="Mac news" xmlUrl="https://example.com/mac.xml"/>
+              </outline>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try store.importOPML(data: Data(opml.utf8))
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(store.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
+
+        let relaunched = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertTrue(relaunched.categories.contains("Teknik / Apple"))
+        XCTAssertEqual(relaunched.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
+    }
+
+}
