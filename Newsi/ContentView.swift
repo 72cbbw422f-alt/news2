@@ -664,7 +664,12 @@ private struct ArticleReaderView: View {
             ArticleWebReader(
                 url: currentArticle.link,
                 textScale: textScale,
-                onExtractionResult: { extractionSucceeded = $0 }
+                onExtractionResult: { succeeded in
+                    extractionSucceeded = succeeded
+                    if !succeeded {
+                        withAnimation(.easeInOut(duration: 0.2)) { showSummary = true }
+                    }
+                }
             )
             .background(Color(red: 0.97, green: 0.97, blue: 0.95))
 
