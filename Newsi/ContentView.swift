@@ -40,24 +40,28 @@ struct ContentView: View {
     }
 
     private var newerArticleCount: Int {
-        guard let previousAppVisitAt else { return 0 }
+        guard let previousAppVisitAt,
+              let positionID = timelinePositionID,
+              positionID != "newsi-list-top" else { return 0 }
+
         let articles = visibleArticles
         guard !articles.isEmpty else { return 0 }
 
-        // Count newly discovered articles between the current position and
-        // the top of the feed. Moving upward past them reduces the count;
-        // reaching the top (or using the Top button) makes it zero.
-        let currentPosition = timelinePositionID
-            .flatMap { id in articles.firstIndex(where: { $0.id == id }) } ?? 0
-
-        return articles.enumerated().reduce(into: 0) { count, entry in
-            let (index, article) = entry
-            // New stories are above the last-visit anchor in newest-first order.
-            // They remain counted until the reader scrolls upward past them.
-            if index < currentPosition && article.firstSeenAt.map({ $0 > previousAppVisitAt }) == true {
+        // Walk only the articles above the current anchor. This avoids finding
+        // the anchor in one pass and then scanning the entire feed a second time
+        // every time the scroll position changes.
+        var count = 0
+        for article in articles {
+            if article.id == positionID {
+                return count
+            }
+            if article.firstSeenAt.map({ $0 > previousAppVisitAt }) == true {
                 count += 1
             }
         }
+
+        // A stale or invalid anchor must not turn the whole feed into a new count.
+        return 0
     }
 
     private let tabs = ["För dig", "Upptäck", "Sparat", "Källor"]
