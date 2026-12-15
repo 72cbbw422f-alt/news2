@@ -20,7 +20,7 @@ struct NewsArticle: Identifiable, Codable, Hashable {
     let publishedAt: Date
     /// When Newsi first discovered this article; nil on older cached records.
     var firstSeenAt: Date? = nil
-    let imageURL: URL?
+    var imageURL: URL?
     var isRead: Bool = false
     var isSaved: Bool = false
 
@@ -242,6 +242,17 @@ final class FeedStore: ObservableObject {
 
     func markUnread(_ article: NewsArticle) {
         update(article) { $0.isRead = false }
+    }
+
+    /// Adds a validated webpage metadata image only when RSS supplied no artwork.
+    func setImageURL(_ imageURL: URL, for articleID: String) {
+        guard let scheme = imageURL.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              imageURL.host != nil,
+              let index = articles.firstIndex(where: { $0.id == articleID }),
+              articles[index].imageURL == nil else { return }
+        articles[index].imageURL = imageURL
+        saveArticles()
     }
 
     func toggleSaved(_ article: NewsArticle) {
