@@ -464,6 +464,7 @@ struct ContentView: View {
         }
         }
     }
+}
 
 
 private struct NewsiWordmark: View {
