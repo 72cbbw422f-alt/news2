@@ -23,6 +23,17 @@ func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until p
     return 0
 }
 
+private enum TimelineScrollTarget: Equatable {
+    case top
+    case savedPosition
+    case today
+}
+
+private struct TimelineScrollRequest: Equatable {
+    let id = UUID()
+    let target: TimelineScrollTarget
+}
+
 struct ContentView: View {
     @EnvironmentObject private var store: FeedStore
     @Environment(\.scenePhase) private var scenePhase
@@ -31,9 +42,7 @@ struct ContentView: View {
     @State private var sidebarOpen = false
     @State private var selectedCategory: String?
     @State private var selectedFeedID: UUID?
-    @State private var scrollToTopAction: (() -> Void)?
-    @State private var scrollToTimelineAction: (() -> Void)?
-    @State private var scrollToTodayAction: (() -> Void)?
+    @State private var scrollRequest: TimelineScrollRequest?
     @State private var timelinePositionID: String?
     @State private var previousAppVisitAt: Date?
     @State private var didRecordAppVisit = false
@@ -175,17 +184,17 @@ struct ContentView: View {
 
                 Menu {
                     Button {
-                        scrollToTimelineAction?()
+                        requestScroll(to: .savedPosition)
                     } label: {
                         Label("Sparad position", systemImage: "bookmark")
                     }
                     Button {
-                        scrollToTodayAction?()
+                        requestScroll(to: .today)
                     } label: {
                         Label("Idag", systemImage: "calendar")
                     }
                     Button {
-                        scrollToTopAction?()
+                        requestScroll(to: .top)
                     } label: {
                         Label("Toppen – senaste nytt", systemImage: "arrow.up.to.line")
                     }
@@ -341,6 +350,10 @@ struct ContentView: View {
         .buttonStyle(.plain)
     }
 
+    private func requestScroll(to target: TimelineScrollTarget) {
+        scrollRequest = TimelineScrollRequest(target: target)
+    }
+
     private var articleList: some View {
         let articles = visibleArticles
         return ScrollViewReader { proxy in
@@ -430,31 +443,27 @@ struct ContentView: View {
             // here can assert when the target is not yet materialized by LazyVStack.
         }
         .searchable(text: $searchText, prompt: "Sök artiklar")
-        .onAppear {
-            scrollToTopAction = {
+        .onChange(of: scrollRequest) { _, request in
+            guard let request else { return }
+            let targetID: String?
+            switch request.target {
+            case .top:
                 // Keep the binding, persisted anchor and actual scroll target identical.
                 timelinePositionID = "newsi-list-top"
                 UserDefaults.standard.set("newsi-list-top", forKey: activeTimelineScopeKey)
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    proxy.scrollTo("newsi-list-top", anchor: .top)
-                }
+                targetID = "newsi-list-top"
+            case .savedPosition:
+                targetID = timelinePositionID
+            case .today:
+                targetID = articles.first(where: { Calendar.current.isDateInToday($0.publishedAt) })?.id
             }
-            scrollToTimelineAction = {
-                guard let timelinePositionID else { return }
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    proxy.scrollTo(timelinePositionID, anchor: .top)
-                }
-            }
-            scrollToTodayAction = {
-                guard let todayArticle = articles.first(where: { Calendar.current.isDateInToday($0.publishedAt) }) else { return }
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    proxy.scrollTo(todayArticle.id, anchor: .top)
-                }
+            guard let targetID else { return }
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo(targetID, anchor: .top)
             }
         }
         }
     }
-}
 
 
 private struct NewsiWordmark: View {
