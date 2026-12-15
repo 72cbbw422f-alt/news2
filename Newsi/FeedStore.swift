@@ -112,7 +112,7 @@ struct NewsArticle: Identifiable, Codable, Hashable {
             with: "",
             options: .regularExpression
         )
-        let firstDecoded = decodeHTML("<html><body>\\(withoutTags)</body></html>")
+        let firstDecoded = decodeHTML("<html><body>\(withoutTags)</body></html>")
 
         // Some RSS feeds encode their HTML inside CDATA. Decode that outer
         // entity layer, then strip the revealed markup in a second pass.
@@ -127,18 +127,18 @@ struct NewsArticle: Identifiable, Codable, Hashable {
                 with: "",
                 options: .regularExpression
             )
-            normalized = decodeHTML("<html><body>\\(decodedWithoutTags)</body></html>")
+            normalized = decodeHTML("<html><body>\(decodedWithoutTags)</body></html>")
         } else {
             normalized = firstDecoded
         }
 
         return normalized
-            .replacingOccurrences(of: paragraphMarker, with: "\\n\\n")
-            .replacingOccurrences(of: lineBreakMarker, with: "\\n")
-            .replacingOccurrences(of: "\\u{00a0}", with: " ")
+            .replacingOccurrences(of: paragraphMarker, with: "\n\n")
+            .replacingOccurrences(of: lineBreakMarker, with: "\n")
+            .replacingOccurrences(of: "\u{00a0}", with: " ")
             .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "\\n[ \\t]+", with: "\\n", options: .regularExpression)
-            .replacingOccurrences(of: "\\n{3,}", with: "\\n\\n", options: .regularExpression)
+            .replacingOccurrences(of: "\n[ \\t]+", with: "\n", options: .regularExpression)
+            .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
