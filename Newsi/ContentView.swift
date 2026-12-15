@@ -797,6 +797,16 @@ private struct ArticleWebReader: UIViewRepresentable {
                 }
                 if (!source) return false;
                 const content = source.cloneNode(true);
+                content.querySelectorAll('img').forEach(image => {
+                    if (!image.getAttribute('src')) {
+                        const lazySource = image.getAttribute('data-src') || image.getAttribute('data-original');
+                        if (lazySource) image.setAttribute('src', lazySource);
+                    }
+                    if (!image.getAttribute('srcset') && image.getAttribute('data-srcset')) {
+                        image.setAttribute('srcset', image.getAttribute('data-srcset'));
+                    }
+                    image.removeAttribute('loading');
+                });
                 content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
                 if ((content.innerText || '').trim().length < 500) return false;
                 const clean = value => String(value || '').replace(/[<>&"]/g, '');
