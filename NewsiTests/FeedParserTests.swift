@@ -54,6 +54,55 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(article.plainSummary, "First paragraph\n\nSecond paragraph")
     }
 
+    @MainActor
+    func testPublisherMetadataImageIsPersistedOnlyWhenRSSImageIsMissing() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiImageMetadata-\(UUID().uuidString)", isDirectory: true)
+        let suiteName = "NewsiImageMetadataTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let article = makeArticle(id: "metadata-image", firstSeenAt: nil)
+        _ = store.merge([article])
+
+        let metadataImage = URL(string: "https://cdn.example.com/og-image.jpg")!
+        store.setMetadataImageURL(metadataImage, for: article.id)
+        XCTAssertEqual(store.articles.first?.imageURL, metadataImage)
+
+        let reloadedStore = FeedStore(storageDirectory: directory, defaults: defaults)
+        XCTAssertEqual(reloadedStore.articles.first?.imageURL, metadataImage)
+
+        let existingImage = URL(string: "https://cdn.example.com/rss-image.jpg")!
+        var articleWithRSSImage = article
+        articleWithRSSImage.imageURL = existingImage
+        _ = store.merge([articleWithRSSImage])
+        store.setMetadataImageURL(metadataImage, for: article.id)
+        XCTAssertEqual(store.articles.first?.imageURL, existingImage)
+    }
+
+    @MainActor
+    func testPublisherMetadataRejectsNonHTTPImageURLs() {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiImageMetadata-\(UUID().uuidString)", isDirectory: true)
+        let suiteName = "NewsiImageMetadataInvalid.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        let article = makeArticle(id: "metadata-invalid", firstSeenAt: nil)
+        _ = store.merge([article])
+
+        store.setMetadataImageURL(URL(string: "javascript:alert(1)")!, for: article.id)
+        XCTAssertNil(store.articles.first?.imageURL)
+    }
+
     func testRSSParserFindsLazyLoadedArticleImage() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
