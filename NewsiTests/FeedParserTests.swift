@@ -121,6 +121,56 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testRSSParserSkipsPlaceholderAndFindsLaterArticleImage() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Multiple image story</title>
+              <link>https://example.com/multiple-images</link>
+              <description><![CDATA[
+                <img src="data:image/gif;base64,AAAA">
+                <img src="https://cdn.example.com/article-photo.jpg">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/article-photo.jpg"
+        )
+    }
+
+    func testRSSParserFallsBackToHTMLImageWhenMediaImageURLIsInvalid() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+          <channel>
+            <item>
+              <title>Media fallback story</title>
+              <link>https://example.com/media-fallback</link>
+              <media:thumbnail url="javascript:alert(1)"/>
+              <description><![CDATA[
+                <img src="https://cdn.example.com/real-photo.webp">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/real-photo.webp"
+        )
+    }
+
     func testAtomEnclosureIsNotUsedAsArticleLink() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
