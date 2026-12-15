@@ -927,9 +927,28 @@ private struct ArticleWebReader: UIViewRepresentable {
                         const lazySource = image.getAttribute('data-src') || image.getAttribute('data-original');
                         if (lazySource) image.setAttribute('src', lazySource);
                     }
-                    if (!image.getAttribute('srcset') && image.getAttribute('data-srcset')) {
-                        image.setAttribute('srcset', image.getAttribute('data-srcset'));
+                    const responsiveSources = image.getAttribute('srcset') || image.getAttribute('data-srcset') || '';
+                    if (responsiveSources) {
+                        const safeSources = responsiveSources.split(',')
+                            .map(candidate => candidate.trim())
+                            .filter(Boolean)
+                            .map(candidate => {
+                                const parts = candidate.split(/\\s+/);
+                                try {
+                                    const resolved = new URL(parts[0], document.location.href);
+                                    if (!['http:', 'https:'].includes(resolved.protocol)) return null;
+                                    return [resolved.href, ...parts.slice(1)].join(' ');
+                                } catch (_) {
+                                    return null;
+                                }
+                            })
+                            .filter(Boolean);
+                        if (safeSources.length) image.setAttribute('srcset', safeSources.join(', '));
+                        else image.removeAttribute('srcset');
                     }
+                    image.removeAttribute('data-srcset');
+                    image.removeAttribute('data-src');
+                    image.removeAttribute('data-original');
                     image.removeAttribute('loading');
                 });
                 content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,object,embed,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
