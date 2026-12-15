@@ -4,6 +4,42 @@ import XCTest
 final class FeedParserTests: XCTestCase {
     private let feedURL = URL(string: "https://example.com/feed.xml")!
 
+    func testNewArticleCountIncludesOnlyNewStoriesAboveTimelineAnchor() {
+        let visitDate = Date(timeIntervalSince1970: 1_000)
+        let old = makeArticle(id: "old", firstSeenAt: Date(timeIntervalSince1970: 900))
+        let newOne = makeArticle(id: "new-1", firstSeenAt: Date(timeIntervalSince1970: 1_100))
+        let legacy = makeArticle(id: "legacy", firstSeenAt: nil)
+        let newTwo = makeArticle(id: "new-2", firstSeenAt: Date(timeIntervalSince1970: 1_200))
+
+        XCTAssertEqual(
+            countNewArticles(in: [newOne, legacy, old, newTwo], after: visitDate, until: "old"),
+            1
+        )
+    }
+
+    func testNewArticleCountReturnsZeroForTopMissingOrStaleAnchor() {
+        let visitDate = Date(timeIntervalSince1970: 1_000)
+        let article = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
+        let articles = [article]
+
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "newsi-list-top"), 0)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 0)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
+    }
+
+    private func makeArticle(id: String, firstSeenAt: Date?) -> NewsArticle {
+        NewsArticle(
+            id: id,
+            title: id,
+            summary: "",
+            link: URL(string: "https://example.com/\(id)")!,
+            source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 500),
+            firstSeenAt: firstSeenAt,
+            imageURL: nil
+        )
+    }
+
     func testAtomEnclosureIsNotUsedAsArticleLink() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
