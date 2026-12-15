@@ -222,6 +222,26 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(articles?.first?.publishedAt, expectedDate)
     }
 
+    func testAtomImageEnclosureIsUsedAsArticleImageNotArticleLink() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <title>Atom image story</title>
+            <link rel="enclosure" href="https://cdn.example.com/story-cover.jpg" type="image/jpeg"/>
+            <link rel="alternate" href="https://example.com/story"/>
+            <summary>Story summary</summary>
+          </entry>
+        </feed>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.count, 1)
+        XCTAssertEqual(articles?.first?.link.absoluteString, "https://example.com/story")
+        XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://cdn.example.com/story-cover.jpg")
+    }
+
     func testRSSPubDateParsesRFC822Timezone() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
