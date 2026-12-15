@@ -1355,10 +1355,10 @@ private struct SourcesView: View {
                         throw NSError(domain: "Newsi.OPMLImport", code: 3, userInfo: [NSLocalizedDescriptionKey: "Filen är tom. Exportera OPML-filen igen och försök på nytt."])
                     }
                     let summary = try store.importOPML(data: data)
-                    importMessage = "Importerade: \\(summary.imported)\\nRedan fanns: \\(summary.duplicates)\\nKunde inte läsas: \\(summary.invalid)"
+                    importMessage = "Importerade: \(summary.imported)\nRedan fanns: \(summary.duplicates)\nKunde inte läsas: \(summary.invalid)"
                     if summary.imported > 0 { Task { await store.refresh() } }
                 } catch {
-                    importMessage = "Importen misslyckades: \\(error.localizedDescription)"
+                    importMessage = "Importen misslyckades: \(error.localizedDescription)"
                 }
                 showImportResult = true
             }
