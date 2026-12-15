@@ -858,10 +858,13 @@ final class RSSParser: NSObject, XMLParserDelegate {
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .first { !$0.isEmpty } ?? ""
                 let date = Self.parseDate(dateText) ?? Date.distantPast
-                let summary = [current["content:encoded"], current["content"], current["description"], current["summary"]]
+                let summaryCandidates = [current["content:encoded"], current["content"], current["description"], current["summary"]]
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .first { !$0.isEmpty } ?? ""
-                let imageString = [current["image"], Self.imageFromHTML(summary)]
+                    .filter { !$0.isEmpty }
+                let summary = summaryCandidates.first ?? ""
+                // Image markup is often present in a different RSS field than the
+                // text selected for the article summary. Search every candidate.
+                let imageString = ([current["image"]] + summaryCandidates.compactMap(Self.imageFromHTML))
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .first { !$0.isEmpty }
                 let image = imageString
