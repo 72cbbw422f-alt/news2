@@ -864,9 +864,8 @@ final class RSSParser: NSObject, XMLParserDelegate {
                 let summary = summaryCandidates.first ?? ""
                 // Image markup is often present in a different RSS field than the
                 // text selected for the article summary. Search every candidate.
-                let imageString = ([current["image"]] + summaryCandidates.compactMap(Self.imageFromHTML))
-                    .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .first { !$0.isEmpty }
+                let imageString = current["image"]
+                    ?? summaryCandidates.compactMap(Self.imageFromHTML).first
                 let image = imageString
                     .flatMap { URL(string: $0, relativeTo: feedURL)?.absoluteURL }
                     .flatMap { url in
