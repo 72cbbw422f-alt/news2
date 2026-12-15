@@ -882,7 +882,24 @@ private struct ArticleWebReader: UIViewRepresentable {
                     }
                     image.removeAttribute('loading');
                 });
-                content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,object,embed,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                // Publisher HTML is untrusted. Keep article markup, but strip executable
+                // attributes and dangerous URL schemes before inserting it into the reader.
+                content.querySelectorAll('*').forEach(node => {
+                    [...node.attributes].forEach(attribute => {
+                        const name = attribute.name.toLowerCase();
+                        const value = attribute.value.trim();
+                        if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
+                            node.removeAttribute(attribute.name);
+                        } else if (['href', 'src', 'xlink:href'].includes(name)) {
+                            const scheme = value.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
+                            const allowed = name === 'href'
+                                ? (!scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme))
+                                : (!scheme || ['http', 'https'].includes(scheme));
+                            if (!allowed) node.removeAttribute(attribute.name);
+                        }
+                    });
+                });
                 if ((content.innerText || '').trim().length < 250) return false;
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
