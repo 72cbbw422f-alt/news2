@@ -76,6 +76,29 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testRSSParserChecksDescriptionForImageWhenEncodedContentHasNone() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Fallback image story</title>
+              <link>https://example.com/fallback-image</link>
+              <content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/"><![CDATA[<p>Full text without an image.</p>]]></content:encoded>
+              <description><![CDATA[<p>Summary</p><img data-original="https://cdn.example.com/fallback.jpg">]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/fallback.jpg"
+        )
+    }
+
     func testRSSParserFindsImageFromSrcsetWhenSrcIsMissing() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
