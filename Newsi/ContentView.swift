@@ -652,6 +652,7 @@ private struct ArticleReaderView: View {
     @State private var extractionSucceeded: Bool?
     @State private var textScale: CGFloat = 1.0
     @State private var showOriginalArticle = false
+    @State private var showSummary = false
     let article: NewsArticle
 
     private var currentArticle: NewsArticle {
@@ -666,6 +667,12 @@ private struct ArticleReaderView: View {
                 onExtractionResult: { extractionSucceeded = $0 }
             )
             .background(Color(red: 0.97, green: 0.97, blue: 0.95))
+
+            if showSummary {
+                summaryFallback
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
 
             readerToolbar
                 .padding(.top, 8)
@@ -706,6 +713,48 @@ private struct ArticleReaderView: View {
         }
     }
 
+    private var summaryFallback: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let imageURL = currentArticle.imageURL {
+                    CachedArticleImage(url: imageURL, height: 230, cornerRadius: 18)
+                }
+                Text(currentArticle.source.uppercased())
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1)
+                    .foregroundStyle(Color(red: 0.20, green: 0.40, blue: 0.61))
+                Text(currentArticle.title)
+                    .font(.system(size: 30, weight: .bold, design: .serif))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(currentArticle.publishedAt.formatted(date: .long, time: .shortened))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                Text(currentArticle.attributedSummary)
+                    .font(.system(size: 19, design: .serif))
+                    .lineSpacing(8)
+                    .foregroundStyle(Color.primary.opacity(0.88))
+                    .textSelection(.enabled)
+                Button {
+                    showOriginalArticle = true
+                } label: {
+                    Label("Öppna originalartikeln", systemImage: "safari")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color(red: 0.20, green: 0.38, blue: 0.57), in: RoundedRectangle(cornerRadius: 13))
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 76)
+            .padding(.bottom, 40)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(red: 0.97, green: 0.97, blue: 0.95))
+    }
+
     private var readerToolbar: some View {
         HStack(spacing: 0) {
             Menu {
@@ -713,8 +762,14 @@ private struct ArticleReaderView: View {
                 Button("Normal text") { textScale = 1.0 }
                 Button("Större text") { textScale = min(1.4, textScale + 0.1) }
                 Divider()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showSummary.toggle() }
+                } label: {
+                    Label(showSummary ? "Visa webbartikeln" : "Visa RSS-sammanfattning",
+                          systemImage: showSummary ? "globe" : "text.alignleft")
+                }
                 Button { showOriginalArticle = true } label: {
-                    Label("Öppna originalwebbläsaren", systemImage: "safari")
+                    Label("Öppna i Safari-läsare", systemImage: "safari")
                 }
             } label: {
                 Image(systemName: "textformat.size").frame(width: 42, height: 40).contentShape(Rectangle())
