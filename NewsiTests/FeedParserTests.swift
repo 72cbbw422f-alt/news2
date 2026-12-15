@@ -881,6 +881,22 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    @MainActor
+    func testLegacyCategoriesWithoutSavedIndexAreReturnedInStableOrder() {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiLegacyCategoryOrder-\\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiLegacyCategoryOrder.\\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        store.addFeed(title: "Zulu", urlString: "https://zulu.example.com/feed.xml", category: "Zulu")
+        store.addFeed(title: "Apple", urlString: "https://apple.example.com/feed.xml", category: "Apple")
+        store.addFeed(title: "Middle", urlString: "https://middle.example.com/feed.xml", category: "Middle")
+        defaults.removeObject(forKey: "newsi.categories.v1")
+
+        XCTAssertEqual(store.categories, ["Apple", "Middle", "Zulu"])
+    }
+
     func testAddFeedUsesCanonicalCategoryAndFallbackForBlankCategory() {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
