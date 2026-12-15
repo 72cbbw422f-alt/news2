@@ -514,7 +514,7 @@ final class FeedStore: ObservableObject {
                     source: old.source,
                     sourceFeedID: old.sourceFeedID,
                     publishedAt: item.publishedAt,
-                    firstSeenAt: old.firstSeenAt ?? old.publishedAt,
+                    firstSeenAt: old.firstSeenAt ?? .distantPast,
                     imageURL: item.imageURL ?? old.imageURL,
                     isRead: old.isRead,
                     isSaved: old.isSaved
@@ -538,7 +538,7 @@ final class FeedStore: ObservableObject {
                     title: item.title, summary: item.summary,
                     link: item.link, source: isSyndicatedMatch ? old.source : item.source,
                     sourceFeedID: isSyndicatedMatch ? old.sourceFeedID : item.sourceFeedID,
-                    publishedAt: item.publishedAt, firstSeenAt: old.firstSeenAt ?? old.publishedAt,
+                    publishedAt: item.publishedAt, firstSeenAt: old.firstSeenAt ?? .distantPast,
                     imageURL: item.imageURL ?? old.imageURL,
                     isRead: old.isRead, isSaved: old.isSaved
                 )
@@ -587,7 +587,7 @@ final class FeedStore: ObservableObject {
             id: retained.id, title: retained.title, summary: retained.summary,
             link: retained.link, source: retained.source,
             sourceFeedID: retained.sourceFeedID ?? duplicate.sourceFeedID, publishedAt: retained.publishedAt,
-            firstSeenAt: retained.firstSeenAt ?? retained.publishedAt,
+            firstSeenAt: retained.firstSeenAt ?? duplicate.firstSeenAt ?? .distantPast,
             imageURL: retained.imageURL ?? duplicate.imageURL,
             isRead: retained.isRead, isSaved: retained.isSaved
         )
