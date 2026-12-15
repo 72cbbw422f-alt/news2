@@ -1,10 +1,10 @@
 name: iOS build
 
 concurrency:
-  # Give each verification run its own group. A long-waiting macOS runner
-  # must not hold the branch-wide concurrency lock and block newer commits.
-  group: newsi-ios-${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Keep only the newest verification for a branch. Cancel stale running or
+  # queued runs so an older simulator test cannot block the latest commit.
+  group: newsi-ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   push:
