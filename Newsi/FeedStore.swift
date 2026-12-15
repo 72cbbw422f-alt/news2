@@ -1,6 +1,15 @@
 import Foundation
 import SwiftUI
 
+private enum ArticleSummaryCache {
+    static let values: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 512
+        cache.totalCostLimit = 8 * 1024 * 1024
+        return cache
+    }()
+}
+
 struct NewsArticle: Identifiable, Codable, Hashable {
     let id: String
     let title: String
@@ -54,48 +63,61 @@ struct NewsArticle: Identifiable, Codable, Hashable {
     }
 
     var plainSummary: String {
-        // Use distinct markers so HTML block boundaries survive tag removal and
-        // entity decoding without depending on the HTML importer to retain newlines.
-        let paragraphMarker = "\u{E000}"
-        let lineBreakMarker = "\u{E001}"
-        let withBoundaries = summary
-            .replacingOccurrences(
-                of: "(?i)</(p|div|section|article|li|h[1-6])\\s*>",
-                with: paragraphMarker,
-                options: .regularExpression
-            )
-            .replacingOccurrences(
-                of: "(?i)<br\\s*/?>",
-                with: lineBreakMarker,
-                options: .regularExpression
-            )
-        let withoutTags = withBoundaries.replacingOccurrences(
-            of: "<[^>]+>",
-            with: "",
-            options: .regularExpression
-        )
-        let decoded: String
-        if let data = ("<html><body>\(withoutTags)</body></html>").data(using: .utf8),
-           let value = try? NSAttributedString(
-             data: data,
-             options: [
-                 .documentType: NSAttributedString.DocumentType.html,
-                 .characterEncoding: String.Encoding.utf8.rawValue
-             ],
-             documentAttributes: nil
-           ) {
-            decoded = value.string
-        } else {
-            decoded = withoutTags
+        let cacheKey = summary as NSString
+        if let cached = ArticleSummaryCache.values.object(forKey: cacheKey) {
+            return cached as String
         }
-        return decoded
-            .replacingOccurrences(of: paragraphMarker, with: "\n\n")
-            .replacingOccurrences(of: lineBreakMarker, with: "\n")
-            .replacingOccurrences(of: "\u{00a0}", with: " ")
-            .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: "\n[ \t]+", with: "\n", options: .regularExpression)
-            .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let value = makePlainSummary()
+        let cost = (summary.utf16.count + value.utf16.count) * MemoryLayout<UInt16>.size
+        ArticleSummaryCache.values.setObject(value as NSString, forKey: cacheKey, cost: cost)
+        return value
+    }
+
+    private func makePlainSummary() -> String {
+    
+            // Use distinct markers so HTML block boundaries survive tag removal and
+            // entity decoding without depending on the HTML importer to retain newlines.
+            let paragraphMarker = "\u{E000}"
+            let lineBreakMarker = "\u{E001}"
+            let withBoundaries = summary
+                .replacingOccurrences(
+                    of: "(?i)</(p|div|section|article|li|h[1-6])\\s*>",
+                    with: paragraphMarker,
+                    options: .regularExpression
+                )
+                .replacingOccurrences(
+                    of: "(?i)<br\\s*/?>",
+                    with: lineBreakMarker,
+                    options: .regularExpression
+                )
+            let withoutTags = withBoundaries.replacingOccurrences(
+                of: "<[^>]+>",
+                with: "",
+                options: .regularExpression
+            )
+            let decoded: String
+            if let data = ("<html><body>\(withoutTags)</body></html>").data(using: .utf8),
+               let value = try? NSAttributedString(
+                 data: data,
+                 options: [
+                     .documentType: NSAttributedString.DocumentType.html,
+                     .characterEncoding: String.Encoding.utf8.rawValue
+                 ],
+                 documentAttributes: nil
+               ) {
+                decoded = value.string
+            } else {
+                decoded = withoutTags
+            }
+            return decoded
+                .replacingOccurrences(of: paragraphMarker, with: "\n\n")
+                .replacingOccurrences(of: lineBreakMarker, with: "\n")
+                .replacingOccurrences(of: "\u{00a0}", with: " ")
+                .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+                .replacingOccurrences(of: "\n[ \t]+", with: "\n", options: .regularExpression)
+                .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
