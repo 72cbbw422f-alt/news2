@@ -171,7 +171,7 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
-    func testRSSParserResolvesRelativeArticleImageURL() {
+    func testRSSParserResolvesRelativeArticleImageURLAgainstArticleLink() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
         <rss version="2.0">
@@ -180,18 +180,22 @@ final class FeedParserTests: XCTestCase {
               <title>Relative image story</title>
               <link>https://example.com/news/story</link>
               <description><![CDATA[
-                <img src="../images/article-photo.jpg">
+                <img src="images/article-photo.jpg">
               ]]></description>
             </item>
           </channel>
         </rss>
         """
 
-        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+        let articles = RSSParser.parse(
+            data: Data(xml.utf8),
+            source: "Example",
+            feedURL: URL(string: "https://example.com/feeds/rss.xml")!
+        )
 
         XCTAssertEqual(
             articles?.first?.imageURL?.absoluteString,
-            "https://example.com/images/article-photo.jpg"
+            "https://example.com/news/images/article-photo.jpg"
         )
     }
 
