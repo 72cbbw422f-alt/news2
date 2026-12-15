@@ -646,14 +646,17 @@ private struct ArticleCard: View {
     }
 }
 
+private struct ReaderBrowserDestination: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 private struct ArticleReaderView: View {
     @EnvironmentObject private var store: FeedStore
     @Environment(\.dismiss) private var dismiss
     @State private var extractionSucceeded: Bool?
     @State private var textScale: CGFloat = 1.0
-    @State private var showOriginalArticle = false
-    @State private var selectedLinkURL: URL?
-    @State private var showLinkedPage = false
+    @State private var presentedBrowser: ReaderBrowserDestination?
     @State private var showSummary = false
     let article: NewsArticle
 
@@ -667,8 +670,7 @@ private struct ArticleReaderView: View {
                 url: currentArticle.link,
                 textScale: textScale,
                 onOpenLink: { url in
-                    selectedLinkURL = url
-                    showLinkedPage = true
+                    presentedBrowser = ReaderBrowserDestination(url: url)
                 },
                 onExtractionResult: { succeeded in
                     extractionSucceeded = succeeded
@@ -717,17 +719,10 @@ private struct ArticleReaderView: View {
             }
         }
         .onAppear { store.markRead(currentArticle) }
-        .sheet(isPresented: $showOriginalArticle) {
-            InAppArticleBrowser(url: currentArticle.link)
+        .sheet(item: $presentedBrowser) { destination in
+            InAppArticleBrowser(url: destination.url)
                 .ignoresSafeArea()
                 .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showLinkedPage, onDismiss: { selectedLinkURL = nil }) {
-            if let selectedLinkURL {
-                InAppArticleBrowser(url: selectedLinkURL)
-                    .ignoresSafeArea()
-                    .presentationDetents([.large])
-            }
         }
     }
 
@@ -755,7 +750,7 @@ private struct ArticleReaderView: View {
                     .foregroundStyle(Color.primary.opacity(0.88))
                     .textSelection(.enabled)
                 Button {
-                    showOriginalArticle = true
+                    presentedBrowser = ReaderBrowserDestination(url: currentArticle.link)
                 } label: {
                     Label("Öppna originalartikeln", systemImage: "safari")
                         .font(.system(size: 15, weight: .semibold))
@@ -788,7 +783,7 @@ private struct ArticleReaderView: View {
                     Label(showSummary ? "Visa webbartikeln" : "Visa RSS-sammanfattning",
                           systemImage: showSummary ? "globe" : "text.alignleft")
                 }
-                Button { showOriginalArticle = true } label: {
+                Button { presentedBrowser = ReaderBrowserDestination(url: currentArticle.link) } label: {
                     Label("Öppna i Safari-läsare", systemImage: "safari")
                 }
             } label: {
