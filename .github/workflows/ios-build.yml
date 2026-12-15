@@ -4,7 +4,7 @@ concurrency:
   # Only the newest commit on a branch needs a simulator test run.
   # Avoid queuing a separate macOS runner job for every rapid follow-up commit.
   group: newsi-ios-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 on:
   push:
