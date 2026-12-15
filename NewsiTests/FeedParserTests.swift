@@ -1277,6 +1277,7 @@ final class FeedParserTests: XCTestCase {
         firstStore.merge([article])
         firstStore.markRead(article)
         firstStore.toggleSaved(article)
+        firstStore.setImageURL(URL(string: "https://cdn.example.com/og-image.jpg")!, for: article.id)
 
         let relaunchedStore = FeedStore(storageDirectory: directory, defaults: defaults)
 
@@ -1286,6 +1287,46 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(relaunchedStore.savedArticles.first?.title, "Persistent headline")
         XCTAssertTrue(relaunchedStore.savedArticles.first?.isSaved == true)
         XCTAssertTrue(relaunchedStore.savedArticles.first?.isRead == true)
+        XCTAssertEqual(relaunchedStore.savedArticles.first?.imageURL?.absoluteString,
+                       "https://cdn.example.com/og-image.jpg")
+    }
+
+    @MainActor
+    func testWebpageImageNeverOverridesExistingRSSImage() {
+        let store = makeIsolatedStore()
+        let rssImage = URL(string: "https://cdn.example.com/rss-image.jpg")!
+        let article = NewsArticle(
+            id: "image-priority",
+            title: "RSS artwork wins",
+            summary: "Summary",
+            link: URL(string: "https://example.com/image-priority")!,
+            source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_100),
+            imageURL: rssImage
+        )
+        store.merge([article])
+        store.setImageURL(URL(string: "https://cdn.example.com/og-image.jpg")!, for: article.id)
+
+        XCTAssertEqual(store.articles.first?.imageURL, rssImage)
+    }
+
+    @MainActor
+    func testWebpageImageRejectsUnsafeOrInvalidURL() {
+        let store = makeIsolatedStore()
+        let article = NewsArticle(
+            id: "unsafe-image",
+            title: "Unsafe image",
+            summary: "Summary",
+            link: URL(string: "https://example.com/unsafe-image")!,
+            source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_200),
+            imageURL: nil
+        )
+        store.merge([article])
+        store.setImageURL(URL(string: "javascript:alert(1)")!, for: article.id)
+        store.setImageURL(URL(string: "file:///etc/passwd")!, for: article.id)
+
+        XCTAssertNil(store.articles.first?.imageURL)
     }
 
 
