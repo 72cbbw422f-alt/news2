@@ -55,7 +55,7 @@ jobs:
       - name: Run unit tests
         run: |
           set -o pipefail
-          xcodebuild \
+          NEWSI_DISABLE_STARTUP_REFRESH=1 xcodebuild \
             -project Newsi.xcodeproj \
             -scheme Newsi \
             -destination 'platform=iOS Simulator,name=iPhone 16' \
