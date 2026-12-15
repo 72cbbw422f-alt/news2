@@ -881,7 +881,6 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
-    @MainActor
     func testLegacyCategoriesWithoutSavedIndexAreReturnedInStableOrder() {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
@@ -897,6 +896,7 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(store.categories, ["Apple", "Middle", "Zulu"])
     }
 
+    @MainActor
     func testAddFeedUsesCanonicalCategoryAndFallbackForBlankCategory() {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
