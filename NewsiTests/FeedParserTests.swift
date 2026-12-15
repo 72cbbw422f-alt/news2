@@ -363,7 +363,7 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://example.com/photo.jpg")
     }
 
-    func testHTMLImageUsesRealSrcInsteadOfLazyDataSrc() {
+    func testHTMLImagePrefersLazyDataSrcOverPlaceholderSrc() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
         <rss version="2.0">
@@ -380,10 +380,10 @@ final class FeedParserTests: XCTestCase {
         let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
 
         XCTAssertEqual(articles?.count, 1)
-        XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://example.com/real.jpg")
+        XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://example.com/lazy.jpg")
     }
 
-    func testHTMLDataSrcWithoutSrcIsNotUsedAsArticleImage() {
+    func testHTMLDataSrcWithoutSrcIsUsedAsArticleImage() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
         <rss version="2.0">
@@ -400,7 +400,7 @@ final class FeedParserTests: XCTestCase {
         let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
 
         XCTAssertEqual(articles?.count, 1)
-        XCTAssertNil(articles?.first?.imageURL)
+        XCTAssertEqual(articles?.first?.imageURL?.absoluteString, "https://example.com/lazy.jpg")
     }
 
     func testHTMLRelativeImageURLResolvesAgainstFeedURL() {
