@@ -1302,5 +1302,4 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(result.feeds.first(where: { $0.url.contains("second.example.com") })?.category, "Culture")
         XCTAssertEqual(result.invalid, 0)
     }
-\
 }
