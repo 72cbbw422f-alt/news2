@@ -634,7 +634,7 @@ private struct ArticleCard: View, Equatable {
                 .buttonStyle(.plain)
                 .simultaneousGesture(TapGesture().onEnded { onOpen() })
                 Spacer()
-                Button(action: onToggleSaved) label: {
+                Button(action: onToggleSaved) {
                     Label(article.isSaved ? "Sparad" : "Spara", systemImage: article.isSaved ? "bookmark.fill" : "bookmark")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color(red: 0.20, green: 0.38, blue: 0.57))
