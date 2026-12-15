@@ -864,12 +864,12 @@ final class RSSParser: NSObject, XMLParserDelegate {
                 let summary = summaryCandidates.first ?? ""
                 // Image markup is often present in a different RSS field than the
                 // text selected for the article summary. Search every candidate.
-                let imageString = current["image"]
-                    ?? summaryCandidates.compactMap(Self.imageFromHTML).first
-                let image = imageString
-                    .flatMap { URL(string: $0, relativeTo: feedURL)?.absoluteURL }
-                    .flatMap { url in
-                        ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host != nil ? url : nil
+                let imageCandidates = [current["image"]].compactMap { $0 }
+                    + summaryCandidates.compactMap(Self.imageFromHTML)
+                let image = imageCandidates.lazy
+                    .compactMap { URL(string: $0, relativeTo: feedURL)?.absoluteURL }
+                    .first { url in
+                        ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host != nil
                     }
                 let suppliedID = [current["guid"], current["id"]]
                     .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -931,30 +931,48 @@ final class RSSParser: NSObject, XMLParserDelegate {
 
     private static func imageFromHTML(_ html: String) -> String? {
         let imageTagPattern = "<img\\b[^>]*>"
-        guard let tagRange = html.range(
-            of: imageTagPattern,
-            options: [.regularExpression, .caseInsensitive]
+        guard let expression = try? NSRegularExpression(
+            pattern: imageTagPattern,
+            options: [.caseInsensitive]
         ) else { return nil }
 
-        let tag = String(html[tagRange])
+        let fullRange = NSRange(html.startIndex..., in: html)
+        let tags = expression.matches(in: html, range: fullRange)
         let attributes = ["data-src", "data-original", "data-lazy-src", "data-srcset", "srcset", "src"]
-        for attribute in attributes {
-            let escapedName = NSRegularExpression.escapedPattern(for: attribute)
-            let pattern = "(?i)\\s" + escapedName + "\\s*=\\s*(['\"])(.*?)\\1"
-            guard let expression = try? NSRegularExpression(pattern: pattern),
-                  let match = expression.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
-                  let valueRange = Range(match.range(at: 2), in: tag) else { continue }
 
-            var value = String(tag[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if attribute.hasSuffix("srcset") {
-                value = value.split(separator: ",", maxSplits: 1).first
-                    .map { String($0).split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "" } ?? ""
-            }
-            value = value.replacingOccurrences(of: "&amp;", with: "&")
-            if !value.isEmpty,
-               !value.lowercased().hasPrefix("data:"),
-               !value.lowercased().hasPrefix("javascript:") {
-                return value
+        // Try every image element. Feeds often put tracking pixels or empty
+        // placeholders before the actual article photograph.
+        for tagMatch in tags {
+            guard let tagRange = Range(tagMatch.range, in: html) else { continue }
+            let tag = String(html[tagRange])
+            for attribute in attributes {
+                let escapedName = NSRegularExpression.escapedPattern(for: attribute)
+                let pattern = "(?i)\\s" + escapedName + "\\s*=\\s*(['\"])(.*?)\\1"
+                guard let attributeExpression = try? NSRegularExpression(pattern: pattern),
+                      let match = attributeExpression.firstMatch(
+                        in: tag,
+                        range: NSRange(tag.startIndex..., in: tag)
+                      ),
+                      let valueRange = Range(match.range(at: 2), in: tag) else { continue }
+
+                var value = String(tag[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if attribute.hasSuffix("srcset") {
+                    value = value.split(separator: ",", maxSplits: 1).first
+                        .map { String($0).split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "" } ?? ""
+                }
+                value = value
+                    .replacingOccurrences(of: "&amp;", with: "&")
+                    .replacingOccurrences(of: "&quot;", with: "\"")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let lowercased = value.lowercased()
+                if !value.isEmpty,
+                   !lowercased.hasPrefix("data:"),
+                   !lowercased.hasPrefix("javascript:"),
+                   let url = URL(string: value),
+                   ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                   url.host != nil {
+                    return value
+                }
             }
         }
         return nil
