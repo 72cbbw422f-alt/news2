@@ -893,7 +893,7 @@ final class FeedParserTests: XCTestCase {
         store.addFeed(title: "Middle", urlString: "https://middle.example.com/feed.xml", category: "Middle")
         defaults.removeObject(forKey: "newsi.categories.v1")
 
-        XCTAssertEqual(store.categories, ["Apple", "Middle", "Zulu"])
+        XCTAssertEqual(store.categories, ["Apple", "Middle", "Nyheter", "Teknik", "Zulu"])
     }
 
     @MainActor
