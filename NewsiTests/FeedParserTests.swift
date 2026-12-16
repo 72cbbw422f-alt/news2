@@ -801,8 +801,8 @@ final class FeedParserTests: XCTestCase {
     func testPartialRefreshKeepsSuccessfulArticlesButDoesNotMarkAllFeedsFresh() async {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiPartialRefreshTests-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiPartialRefreshTests.\\(identifier)")!
+            .appendingPathComponent("NewsiPartialRefreshTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiPartialRefreshTests.\(identifier)")!
         let counter = FeedRefreshCallCounter()
         let loader: @Sendable (NewsFeed) async -> [NewsArticle]? = { feed in
             await counter.record()
