@@ -190,6 +190,30 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testRSSParserPrefersHighestDensitySrcsetCandidate() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Density image story</title>
+              <link>https://example.com/news/density</link>
+              <description><![CDATA[
+                <img srcset="https://cdn.example.com/photo-1x.jpg 1x, https://cdn.example.com/photo-2x.jpg 2x">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/photo-2x.jpg"
+        )
+    }
+
     func testRSSParserSkipsPlaceholderAndFindsLaterArticleImage() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
