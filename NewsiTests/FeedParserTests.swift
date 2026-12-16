@@ -40,6 +40,22 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testTimelinePositionRestoresExistingArticleAnchor() {
+        let articles = [makeArticle(id: "first", firstSeenAt: nil), makeArticle(id: "second", firstSeenAt: nil)]
+        XCTAssertEqual(validatedTimelinePosition(savedPosition: "second", in: articles), "second")
+    }
+
+    func testTimelinePositionFallsBackWhenSavedAnchorIsStaleOrFromAnotherScope() {
+        let articles = [makeArticle(id: "first", firstSeenAt: nil), makeArticle(id: "second", firstSeenAt: nil)]
+        XCTAssertEqual(validatedTimelinePosition(savedPosition: "removed-from-feed", in: articles), "first")
+    }
+
+    func testTimelinePositionPreservesTopSentinelAndHandlesEmptyList() {
+        XCTAssertEqual(validatedTimelinePosition(savedPosition: "newsi-list-top", in: []), "newsi-list-top")
+        XCTAssertNil(validatedTimelinePosition(savedPosition: "removed", in: []))
+        XCTAssertNil(validatedTimelinePosition(savedPosition: nil, in: []))
+    }
+
     func testPlainSummaryDecodesEscapedHTMLAndPreservesParagraphs() {
         let article = NewsArticle(
             id: "escaped-html",
