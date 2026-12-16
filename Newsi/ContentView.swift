@@ -417,7 +417,12 @@ struct ContentView: View {
         .onChange(of: timelineScopeKey) { _, key in
             activeTimelineScopeKey = key
             let savedPosition = UserDefaults.standard.string(forKey: key)
-            timelinePositionID = savedPosition
+            // A position belongs to one feed/category/tab only. Never apply an
+            // anchor from another or outdated scope to the currently visible list.
+            let restoredPosition = savedPosition.flatMap { saved in
+                saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
+            } ?? articles.first?.id
+            timelinePositionID = restoredPosition
         }
         .onChange(of: articles.count) { _, _ in
             guard !articles.isEmpty else { return }
