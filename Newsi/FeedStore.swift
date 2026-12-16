@@ -467,9 +467,6 @@ final class FeedStore: ObservableObject {
             let canonicalCategory = categories.first {
                 $0.localizedCaseInsensitiveCompare(requestedCategory) == .orderedSame
             } ?? requestedCategory
-            if !categories.contains(where: { $0.localizedCaseInsensitiveCompare(requestedCategory) == .orderedSame }) {
-                createCategory(requestedCategory)
-            }
 
             feeds.append(NewsFeed(
                 title: title.isEmpty ? (url.host ?? "Nyhetskälla") : title,
