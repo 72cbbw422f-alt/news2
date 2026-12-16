@@ -1949,8 +1949,8 @@ final class FeedParserTests: XCTestCase {
 
         let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
 
-        XCTAssertTrue(articles?.first?.summary?.contains("Full article content.") == true)
-        XCTAssertTrue(articles?.first?.summary?.contains("data-src=\"https://cdn.example.com/full-content-photo.jpg\"") == true)
+        XCTAssertTrue(articles?.first?.summary.contains("Full article content.") == true)
+        XCTAssertTrue(articles?.first?.summary.contains("data-src=\"https://cdn.example.com/full-content-photo.jpg\"") == true)
         XCTAssertEqual(
             articles?.first?.imageURL?.absoluteString,
             "https://cdn.example.com/full-content-photo.jpg"
