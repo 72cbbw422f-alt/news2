@@ -1880,4 +1880,53 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(store.feeds.filter { $0.url.host == "example.com" }.count, 1)
     }
 
+    func testRSSParserDoesNotCompareWidthAndDensitySrcsetUnits() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Mixed descriptor story</title>
+              <link>https://example.com/mixed-srcset</link>
+              <description><![CDATA[
+                <img srcset="https://cdn.example.com/photo-2x.jpg 2x, https://cdn.example.com/photo-1200.jpg 1200w">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/photo-1200.jpg"
+        )
+    }
+
+    func testRSSParserSkipsInvalidSrcsetDescriptors() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Invalid descriptor story</title>
+              <link>https://example.com/invalid-srcset</link>
+              <description><![CDATA[
+                <img srcset="https://cdn.example.com/bad.jpg 999q, https://cdn.example.com/good.jpg 2x">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/good.jpg"
+        )
+    }
+
+
 }
