@@ -1238,6 +1238,43 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    func testOPMLImportReusesCanonicalCategoryAcrossBatchCaseVariants() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLCategoryCase-\\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLCategoryCase.\\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        store.createCategory("Technology")
+
+        let opml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Technology">
+              <outline text="First" xmlUrl="https://first.example.com/feed.xml"/>
+            </outline>
+            <outline text="technology">
+              <outline text="Second" xmlUrl="https://second.example.com/feed.xml"/>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try store.importOPML(data: Data(opml.utf8))
+
+        XCTAssertEqual(result.imported, 2)
+        XCTAssertEqual(
+            store.feeds.filter { ["first.example.com", "second.example.com"].contains($0.url.host ?? "") }
+                .map(\\.category),
+            ["Technology", "Technology"]
+        )
+        XCTAssertEqual(
+            store.categories.filter { $0.localizedCaseInsensitiveCompare("Technology") == .orderedSame }.count,
+            1
+        )
+    }
+
+    @MainActor
     func testOPMLImportRejectsUnsupportedSchemesAndKeepsValidFeeds() throws {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
