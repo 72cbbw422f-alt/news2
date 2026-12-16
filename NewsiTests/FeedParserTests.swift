@@ -245,6 +245,29 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testRSSParserFallsBackToLaterValidMediaImageCandidate() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+          <channel>
+            <item>
+              <title>Multiple media candidates</title>
+              <link>https://example.com/multiple-media</link>
+              <media:content url="javascript:blocked-image" type="image/jpeg" />
+              <media:thumbnail url="https://cdn.example.com/valid-thumbnail.jpg" />
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/valid-thumbnail.jpg"
+        )
+    }
+
     func testRSSParserFallsBackToHTMLImageWhenMediaImageURLIsInvalid() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
