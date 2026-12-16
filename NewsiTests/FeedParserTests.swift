@@ -162,7 +162,7 @@ final class FeedParserTests: XCTestCase {
 
         XCTAssertEqual(
             articles?.first?.imageURL?.absoluteString,
-            "https://cdn.example.com/photo-small.jpg"
+            "https://cdn.example.com/photo-large.jpg"
         )
     }
 
