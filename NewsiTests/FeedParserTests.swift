@@ -803,15 +803,22 @@ final class FeedParserTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("NewsiPartialRefreshTests-\(identifier)", isDirectory: true)
         let defaults = UserDefaults(suiteName: "NewsiPartialRefreshTests.\(identifier)")!
+        let successfulLoader: @Sendable (NewsFeed) async -> [NewsArticle]? = { _ in [] }
+        let seedStore = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: successfulLoader)
+        await seedStore.refresh()
+        XCTAssertNotNil(seedStore.lastUpdated, "The setup must begin with a previously successful refresh.")
+
         let counter = FeedRefreshCallCounter()
         let loader: @Sendable (NewsFeed) async -> [NewsArticle]? = { feed in
             await counter.record()
             return feed.title == "The Verge" ? nil : []
         }
         let store = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: loader)
+        XCTAssertNotNil(store.lastUpdated, "The previous successful timestamp should initially be restored.")
 
         await store.refresh()
-        XCTAssertNil(store.lastUpdated, "A failed source must keep the overall refresh stale.")
+        XCTAssertNil(store.lastUpdated, "A partial refresh must clear the previous freshness timestamp.")
+        XCTAssertNil(defaults.object(forKey: "newsi.lastUpdated.v1"), "The cleared timestamp must not survive relaunch.")
 
         await store.refreshIfStale(maxAge: 60 * 60)
         let callsAfterRetry = await counter.count
