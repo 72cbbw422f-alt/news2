@@ -442,6 +442,14 @@ final class FeedStore: ObservableObject {
     func importOPML(data: Data) throws -> OPMLImportResult {
         let parsed = try OPMLParser.parse(data: data)
         var knownURLs = Set(feeds.map { Self.normalizedFeedURL($0.url) })
+        // Keep category canonicalization in memory during the batch. The stored
+        // category index is written once at the end, so it cannot be the source
+        // of truth for categories added earlier in this same import.
+        var knownCategories: [String: String] = [:]
+        for category in categories {
+            let key = category.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            knownCategories[key] = category
+        }
         var imported = 0
         var duplicates = 0
         var invalid = parsed.invalid
@@ -464,9 +472,12 @@ final class FeedStore: ObservableObject {
             let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
             let importedCategory = item.category.trimmingCharacters(in: .whitespacesAndNewlines)
             let requestedCategory = importedCategory.isEmpty ? "Importerade" : importedCategory
-            let canonicalCategory = categories.first {
-                $0.localizedCaseInsensitiveCompare(requestedCategory) == .orderedSame
-            } ?? requestedCategory
+            let categoryKey = requestedCategory.folding(
+                options: [.caseInsensitive, .diacriticInsensitive],
+                locale: .current
+            )
+            let canonicalCategory = knownCategories[categoryKey] ?? requestedCategory
+            knownCategories[categoryKey] = canonicalCategory
 
             feeds.append(NewsFeed(
                 title: title.isEmpty ? (url.host ?? "Nyhetskälla") : title,
