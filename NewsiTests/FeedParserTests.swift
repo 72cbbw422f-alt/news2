@@ -376,6 +376,38 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(result.invalid, 0)
     }
 
+    func testOPMLNestedFolderStackResetsBetweenSiblingFolders() throws {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Technology">
+              <outline text="Apple">
+                <outline text="Mac" xmlUrl="https://example.com/mac.xml"/>
+              </outline>
+            </outline>
+            <outline text="World">
+              <outline text="Europe">
+                <outline text="News" xmlUrl="https://example.com/europe.xml"/>
+              </outline>
+              <outline text="Asia">
+                <outline text="News" xmlUrl="https://example.com/asia.xml"/>
+              </outline>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try OPMLParser.parse(data: Data(xml.utf8))
+
+        XCTAssertEqual(result.feeds.map(\.category), [
+            "Technology / Apple",
+            "World / Europe",
+            "World / Asia"
+        ])
+        XCTAssertEqual(result.invalid, 0)
+    }
+
     func testOPMLCountsEmptyFeedAddressAsInvalid() throws {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
