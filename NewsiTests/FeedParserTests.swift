@@ -166,6 +166,30 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testRSSParserPrefersLargestSrcsetImageCandidate() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>High resolution story</title>
+              <link>https://example.com/news/high-resolution</link>
+              <description><![CDATA[
+                <img srcset="https://cdn.example.com/photo-small.jpg 320w, https://cdn.example.com/photo-large.jpg 1600w">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/photo-large.jpg"
+        )
+    }
+
     func testRSSParserSkipsPlaceholderAndFindsLaterArticleImage() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
