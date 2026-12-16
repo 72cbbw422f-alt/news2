@@ -1197,8 +1197,8 @@ final class FeedParserTests: XCTestCase {
     func testOPMLImportPersistsManyNewCategoriesInOneRevision() throws {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiOPMLCategoryBatch-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiOPMLCategoryBatch.\\(identifier)")!
+            .appendingPathComponent("NewsiOPMLCategoryBatch-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLCategoryBatch.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
         let initialRevision = store.categoryRevision
         let opml = """
@@ -1227,7 +1227,7 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(result.invalid, 0)
         XCTAssertEqual(store.categoryRevision, initialRevision + 1)
         XCTAssertEqual(
-            Set(store.feeds.filter { $0.url.host != "www.svt.se" && $0.url.host != "www.theverge.com" && $0.url.host != "feeds.macrumors.com" }.map(\\.category)),
+            Set(store.feeds.filter { $0.url.host != "www.svt.se" && $0.url.host != "www.theverge.com" && $0.url.host != "feeds.macrumors.com" }.map(\.category)),
             Set(["Technology / Apple", "Technology / Android", "World"])
         )
 
