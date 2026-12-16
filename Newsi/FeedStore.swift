@@ -1084,9 +1084,11 @@ final class OPMLParser: NSObject, XMLParserDelegate {
             hasOPMLRoot = name == "opml"
         }
         guard name == "outline" else { return }
-        let titleAttribute = attribute("title", in: attributeDict)
+        // OPML defines "text" as the outline's display label. Some
+        // exporters also include "title"; use it only as a fallback.
         let textAttribute = attribute("text", in: attributeDict)
-        let title = [titleAttribute, textAttribute]
+        let titleAttribute = attribute("title", in: attributeDict)
+        let title = [textAttribute, titleAttribute]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? ""
         let feedURL = [attribute("xmlUrl", in: attributeDict), attribute("url", in: attributeDict)]
