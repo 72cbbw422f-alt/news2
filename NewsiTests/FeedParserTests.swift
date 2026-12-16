@@ -429,6 +429,26 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(result.invalid, 0)
     }
 
+    func testOPMLPrefersTextOverTitleForOutlineLabels() throws {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Technology" title="Old category label">
+              <outline text="Mac news" title="Legacy feed title" xmlUrl="https://example.com/mac.xml"/>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try OPMLParser.parse(data: Data(xml.utf8))
+
+        XCTAssertEqual(result.feeds.count, 1)
+        XCTAssertEqual(result.feeds.first?.title, "Mac news")
+        XCTAssertEqual(result.feeds.first?.category, "Technology")
+        XCTAssertEqual(result.invalid, 0)
+    }
+
     func testOPMLNestedFolderStackResetsBetweenSiblingFolders() throws {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
