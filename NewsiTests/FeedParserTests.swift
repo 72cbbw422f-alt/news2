@@ -1929,4 +1929,33 @@ final class FeedParserTests: XCTestCase {
     }
 
 
+    func testRSSParserFindsImageInSummaryFieldNotUsedForArticleText() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Image in alternate field</title>
+              <link>https://example.com/alternate-image-field</link>
+              <description>Plain text summary without an image.</description>
+              <content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/"><![CDATA[
+                <p>Full article content.</p>
+                <img data-src="https://cdn.example.com/full-content-photo.jpg" src="https://cdn.example.com/placeholder.gif">
+              ]]></content:encoded>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(articles?.first?.summary, "Plain text summary without an image.")
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/full-content-photo.jpg"
+        )
+    }
+
+
+
 }
