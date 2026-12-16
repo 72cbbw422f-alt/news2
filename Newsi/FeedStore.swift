@@ -323,6 +323,11 @@ final class FeedStore: ObservableObject {
             if successfulFeeds == enabledFeeds.count {
                 lastUpdated = Date()
                 defaults.set(lastUpdated, forKey: lastUpdatedKey)
+            } else {
+                // A previous successful refresh cannot make a later partial
+                // refresh look fresh. Retry all enabled sources next time.
+                lastUpdated = nil
+                defaults.removeObject(forKey: lastUpdatedKey)
             }
         } while refreshRequested
     }
