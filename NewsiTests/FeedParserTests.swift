@@ -1763,4 +1763,40 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(result.feeds.first(where: { $0.url.contains("second.example.com") })?.category, "Culture")
         XCTAssertEqual(result.invalid, 0)
     }
+
+    @MainActor
+    func testOPMLImportCountsNormalizedDuplicatesAndRejectsUnsafeSchemes() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLURLValidation-\\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLURLValidation.\\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        store.addFeed(
+            title: "Existing source",
+            urlString: "https://example.com/feed.xml",
+            category: "Tests"
+        )
+
+        let opml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <opml version="2.0">
+          <body>
+            <outline text="Tests">
+              <outline text="Existing with fragment" xmlUrl="HTTPS://EXAMPLE.COM/feed.xml#section"/>
+              <outline text="Duplicate in import" xmlUrl="https://example.com/feed.xml"/>
+              <outline text="Unsafe javascript" xmlUrl="javascript:alert(1)"/>
+              <outline text="Local file" xmlUrl="file:///tmp/feed.xml"/>
+            </outline>
+          </body>
+        </opml>
+        """
+
+        let result = try store.importOPML(data: Data(opml.utf8))
+
+        XCTAssertEqual(result.imported, 0)
+        XCTAssertEqual(result.duplicates, 2)
+        XCTAssertEqual(result.invalid, 2)
+        XCTAssertEqual(store.feeds.filter { $0.url.host == "example.com" }.count, 1)
+    }
+
 }
