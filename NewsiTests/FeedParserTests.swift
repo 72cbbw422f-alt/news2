@@ -785,14 +785,16 @@ final class FeedParserTests: XCTestCase {
         await firstLaunch.refresh()
 
         let savedTimestamp = try! XCTUnwrap(firstLaunch.lastUpdated)
-        XCTAssertEqual(await counter.count, 3)
+        let callsAfterFirstRefresh = await counter.count
+        XCTAssertEqual(callsAfterFirstRefresh, 3)
 
         let secondLaunch = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: loader)
         XCTAssertEqual(secondLaunch.lastUpdated, savedTimestamp)
 
         await secondLaunch.refreshIfStale(maxAge: 60 * 60)
 
-        XCTAssertEqual(await counter.count, 3, "A fresh cache should not trigger another startup refresh.")
+        let callsAfterFreshStartup = await counter.count
+        XCTAssertEqual(callsAfterFreshStartup, 3, "A fresh cache should not trigger another startup refresh.")
     }
 
     @MainActor
