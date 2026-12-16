@@ -974,8 +974,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
 
                 var value = String(tag[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
                 if attribute.hasSuffix("srcset") {
-                    value = value.split(separator: ",", maxSplits: 1).first
-                        .map { String($0).split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "" } ?? ""
+                    value = preferredSrcsetCandidate(value)
                 }
                 value = value
                     .replacingOccurrences(of: "&amp;", with: "&")
@@ -995,6 +994,26 @@ final class RSSParser: NSObject, XMLParserDelegate {
         }
         return nil
     }
+
+    /// Select the highest-resolution candidate instead of the first (often thumbnail-sized) srcset entry.
+    private static func preferredSrcsetCandidate(_ srcset: String) -> String {
+        let candidates = srcset.split(separator: ",").compactMap { entry -> (url: String, score: Double)? in
+            let parts = entry.split(whereSeparator: \.isWhitespace)
+            guard let rawURL = parts.first, !rawURL.isEmpty else { return nil }
+            let descriptor = parts.dropFirst().first.map(String.init) ?? "1x"
+            let score: Double
+            if descriptor.hasSuffix("w") {
+                score = Double(descriptor.dropLast()) ?? 0
+            } else if descriptor.hasSuffix("x") {
+                score = (Double(descriptor.dropLast()) ?? 1) * 1000
+            } else {
+                score = 1
+            }
+            return (String(rawURL), score)
+        }
+        return candidates.max(by: { $0.score < $1.score })?.url ?? ""
+    }
+
 }
 
 struct OPMLFeed {
