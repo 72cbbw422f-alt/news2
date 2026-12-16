@@ -797,6 +797,7 @@ final class FeedStore: ObservableObject {
 final class RSSParser: NSObject, XMLParserDelegate {
     private var items: [NewsArticle] = []
     private var current: [String: String] = [:]
+    private var mediaImageCandidates: [String] = []
     private var elementStack: [String] = []
     private var insideItem = false
     private var linkAttributeDepths: Set<Int> = []
@@ -828,6 +829,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
             insideItem = true
             linkAttributeDepths.removeAll()
             current = [:]
+            mediaImageCandidates = []
         }
         if insideItem && ["media:thumbnail", "media:content", "itunes:image", "image"].contains(name) {
             if let url = attributeDict["url"] ?? attributeDict["href"] ?? attributeDict["src"] {
@@ -835,14 +837,14 @@ final class RSSParser: NSObject, XMLParserDelegate {
                 let medium = attributeDict["medium"]
                 if name == "media:thumbnail" || name == "itunes:image" || name == "image"
                     || Self.isImageAttachment(url, type: type, medium: medium) {
-                    current["image"] = url
+                    mediaImageCandidates.append(url)
                 }
             }
         }
         if insideItem && name == "enclosure" {
             if let url = attributeDict["url"] ?? attributeDict["href"],
                Self.isImageAttachment(url, type: attributeDict["type"], medium: attributeDict["medium"]) {
-                current["image"] = url
+                mediaImageCandidates.append(url)
             }
         }
         if insideItem && name == "link" {
@@ -852,7 +854,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
                 // Atom feeds can expose article artwork as an image enclosure.
                 // Capture it as media without ever treating it as the article URL.
                 if rel == "enclosure", Self.isImageAttachment(href, type: type, medium: nil) {
-                    current["image"] = href
+                    mediaImageCandidates.append(href)
                 }
                 // Enclosure links point to media files, not to the article page.
                 // Keep alternate links when present, and only use another non-enclosure
@@ -902,7 +904,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
                 let summary = summaryCandidates.first ?? ""
                 // Image markup is often present in a different RSS field than the
                 // text selected for the article summary. Search every candidate.
-                let imageCandidates = [current["image"]].compactMap { $0 }
+                let imageCandidates = mediaImageCandidates
                     + summaryCandidates.compactMap(Self.imageFromHTML)
                 let image = imageCandidates.lazy
                     .compactMap { URL(string: $0, relativeTo: link)?.absoluteURL }
