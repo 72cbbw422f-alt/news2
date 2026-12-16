@@ -430,7 +430,7 @@ struct ContentView: View {
             // anchor from another or outdated scope to the currently visible list.
             timelinePositionID = validatedTimelinePosition(savedPosition: savedPosition, in: articles)
         }
-        .onChange(of: articles.count) { _, _ in
+        .onChange(of: articles.map(\.id)) { _, _ in
             guard !articles.isEmpty else { return }
             if let current = timelinePositionID,
                articles.contains(where: { $0.id == current }) { return }
