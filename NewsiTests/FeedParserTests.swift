@@ -1241,8 +1241,8 @@ final class FeedParserTests: XCTestCase {
     func testOPMLImportReusesCanonicalCategoryAcrossBatchCaseVariants() throws {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiOPMLCategoryCase-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiOPMLCategoryCase.\\(identifier)")!
+            .appendingPathComponent("NewsiOPMLCategoryCase-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLCategoryCase.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
         store.createCategory("Technology")
 
@@ -1265,7 +1265,7 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(result.imported, 2)
         XCTAssertEqual(
             store.feeds.filter { ["first.example.com", "second.example.com"].contains($0.url.host ?? "") }
-                .map(\\.category),
+                .map(\.category),
             ["Technology", "Technology"]
         )
         XCTAssertEqual(
