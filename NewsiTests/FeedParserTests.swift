@@ -1272,13 +1272,15 @@ final class FeedParserTests: XCTestCase {
             urlString: "https://example.com/existing.xml",
             category: "Original"
         )
+        let existingFeed = try XCTUnwrap(store.feeds.first { $0.url.host == "example.com" })
+        store.setFeed(existingFeed, enabled: false)
 
         let opml = """
         <?xml version="1.0" encoding="utf-8"?>
         <opml version="2.0">
           <body>
             <outline text="Imported">
-              <outline text="Duplicate" xmlUrl="HTTPS://EXAMPLE.COM/existing.xml#section"/>
+              <outline text="Renamed duplicate" title="Different title" xmlUrl="HTTPS://EXAMPLE.COM/existing.xml#section"/>
               <outline text="New source" xmlUrl="https://news.example.com/feed.xml"/>
             </outline>
           </body>
@@ -1293,6 +1295,10 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(store.feeds.count, 5)
         XCTAssertTrue(store.hasFeed(urlString: "https://news.example.com/feed.xml"))
         XCTAssertEqual(store.feeds.first(where: { $0.url.host == "news.example.com" })?.category, "Imported")
+        let preservedFeed = try XCTUnwrap(store.feeds.first { $0.url.host == "example.com" })
+        XCTAssertEqual(preservedFeed.title, "Existing source")
+        XCTAssertEqual(preservedFeed.category, "Original")
+        XCTAssertFalse(preservedFeed.isEnabled)
 
         let relaunchedStore = FeedStore(storageDirectory: directory, defaults: defaults)
         XCTAssertEqual(relaunchedStore.feeds.count, 5)
