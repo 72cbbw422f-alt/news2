@@ -439,9 +439,7 @@ struct ContentView: View {
             // restore the saved article when data arrives instead of defaulting to top.
             let savedPosition = UserDefaults.standard.string(forKey: timelineScopeKey)
                 ?? UserDefaults.standard.string(forKey: "newsi.timeline.position.v1")
-            let restoredID = savedPosition.flatMap { saved in
-                saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
-            } ?? articles.first?.id
+            let restoredID = validatedTimelinePosition(savedPosition: savedPosition, in: articles)
             timelinePositionID = restoredID
         }
         .onAppear {
