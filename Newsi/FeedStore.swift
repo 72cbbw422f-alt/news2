@@ -179,6 +179,7 @@ final class FeedStore: ObservableObject {
     private let articlesKey = "newsi.articles.v1"
     private let feedsFallbackKey = "newsi.feeds.fileFallback.v1"
     private let articlesFallbackKey = "newsi.articles.fileFallback.v1"
+    private let lastUpdatedKey = "newsi.lastUpdated.v1"
     private let articleLimit = 500
     private let articleLoader: @Sendable (NewsFeed) async -> [NewsArticle]?
     private var searchIndex: [String: String] = [:]
@@ -316,6 +317,7 @@ final class FeedStore: ObservableObject {
                     saveArticles()
                 }
                 lastUpdated = Date()
+                defaults.set(lastUpdated, forKey: lastUpdatedKey)
             }
         } while refreshRequested
     }
@@ -697,6 +699,7 @@ final class FeedStore: ObservableObject {
     }
 
     private func load() {
+        lastUpdated = defaults.object(forKey: lastUpdatedKey) as? Date
         if defaults.bool(forKey: feedsFallbackKey),
            let data = defaults.data(forKey: feedsKey),
            let decoded = try? JSONDecoder().decode([NewsFeed].self, from: data) {
