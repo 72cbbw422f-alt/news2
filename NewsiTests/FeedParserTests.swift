@@ -92,6 +92,35 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testRSSParserFindsDataLazySrcImage() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Lazy source story</title>
+              <link>https://example.com/news/lazy-source</link>
+              <description><![CDATA[
+                <img src="https://cdn.example.com/placeholder.gif"
+                     data-lazy-src="/images/real-photo.webp">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(
+            data: Data(xml.utf8),
+            source: "Example",
+            feedURL: URL(string: "https://example.com/feed.xml")!
+        )
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://example.com/images/real-photo.webp"
+        )
+    }
+
     func testRSSParserChecksDescriptionForImageWhenEncodedContentHasNone() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
