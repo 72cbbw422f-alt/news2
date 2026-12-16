@@ -316,6 +316,11 @@ final class FeedStore: ObservableObject {
                 if merge(refreshedArticles) {
                     saveArticles()
                 }
+            }
+
+            // A partial refresh must not mark every source as fresh. Keep the
+            // successful articles, but retry failed feeds on the next stale check.
+            if successfulFeeds == enabledFeeds.count {
                 lastUpdated = Date()
                 defaults.set(lastUpdated, forKey: lastUpdatedKey)
             }
