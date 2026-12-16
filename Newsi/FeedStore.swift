@@ -1003,23 +1003,30 @@ final class RSSParser: NSObject, XMLParserDelegate {
         return nil
     }
 
-    /// Select the highest-resolution candidate instead of the first (often thumbnail-sized) srcset entry.
+    /// Select the largest candidate without comparing incompatible srcset descriptor units.
     private static func preferredSrcsetCandidate(_ srcset: String) -> String {
-        let candidates = srcset.split(separator: ",").compactMap { entry -> (url: String, score: Double)? in
+        let candidates = srcset.split(separator: ",").compactMap { entry -> (url: String, unit: Character, value: Double)? in
             let parts = entry.split(whereSeparator: \.isWhitespace)
             guard let rawURL = parts.first, !rawURL.isEmpty else { return nil }
-            let descriptor = parts.dropFirst().first.map(String.init) ?? "1x"
-            let score: Double
-            if descriptor.hasSuffix("w") {
-                score = Double(descriptor.dropLast()) ?? 0
-            } else if descriptor.hasSuffix("x") {
-                score = (Double(descriptor.dropLast()) ?? 1) * 1000
-            } else {
-                score = 1
+
+            guard let rawDescriptor = parts.dropFirst().first.map(String.init) else {
+                return (String(rawURL), "x", 1)
             }
-            return (String(rawURL), score)
+
+            guard let unit = rawDescriptor.last, unit == "w" || unit == "x",
+                  let value = Double(rawDescriptor.dropLast()),
+                  value.isFinite, value > 0 else {
+                return nil
+            }
+            return (String(rawURL), unit, value)
         }
-        return candidates.max(by: { $0.score < $1.score })?.url ?? ""
+
+        // Width and pixel-density descriptors are different units. Valid srcset
+        // lists use one kind; if a publisher mixes them, prefer width candidates.
+        let preferredUnit: Character = candidates.contains(where: { $0.unit == "w" }) ? "w" : "x"
+        return candidates
+            .filter { $0.unit == preferredUnit }
+            .max(by: { $0.value < $1.value })?.url ?? ""
     }
 
 }
