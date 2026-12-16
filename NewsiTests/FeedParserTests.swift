@@ -1768,8 +1768,8 @@ final class FeedParserTests: XCTestCase {
     func testOPMLImportCountsNormalizedDuplicatesAndRejectsUnsafeSchemes() throws {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiOPMLURLValidation-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiOPMLURLValidation.\\(identifier)")!
+            .appendingPathComponent("NewsiOPMLURLValidation-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLURLValidation.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
         store.addFeed(
             title: "Existing source",
