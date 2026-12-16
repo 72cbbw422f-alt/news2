@@ -1,6 +1,12 @@
 import XCTest
 @testable import Newsi
 
+private actor FeedRefreshCallCounter {
+    private(set) var count = 0
+
+    func record() { count += 1 }
+}
+
 final class FeedParserTests: XCTestCase {
     private let feedURL = URL(string: "https://example.com/feed.xml")!
 
@@ -759,6 +765,34 @@ final class FeedParserTests: XCTestCase {
         XCTAssertTrue(store.matchesSearch(refreshed, query: "new headline"))
         XCTAssertTrue(store.matchesSearch(refreshed, query: "new summary"))
         XCTAssertFalse(store.matchesSearch(refreshed, query: "old headline"))
+    }
+
+
+    @MainActor
+    func testSuccessfulRefreshTimestampPersistsAndSkipsFreshStartupRefresh() async {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiRefreshTimestampTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiRefreshTimestampTests.\(identifier)")!
+        let counter = FeedRefreshCallCounter()
+        let loader: @Sendable (NewsFeed) async -> [NewsArticle]? = { _ in
+            await counter.record()
+            return []
+        }
+
+        let firstLaunch = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: loader)
+        XCTAssertNil(firstLaunch.lastUpdated)
+        await firstLaunch.refresh()
+
+        let savedTimestamp = try! XCTUnwrap(firstLaunch.lastUpdated)
+        XCTAssertEqual(await counter.count, 3)
+
+        let secondLaunch = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: loader)
+        XCTAssertEqual(secondLaunch.lastUpdated, savedTimestamp)
+
+        await secondLaunch.refreshIfStale(maxAge: 60 * 60)
+
+        XCTAssertEqual(await counter.count, 3, "A fresh cache should not trigger another startup refresh.")
     }
 
     @MainActor
