@@ -23,6 +23,15 @@ func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until p
     return 0
 }
 
+
+/// Restores a saved list anchor only when it belongs to the currently visible
+/// article collection. A deliberate top sentinel is valid even for an empty list.
+func validatedTimelinePosition(savedPosition: String?, in articles: [NewsArticle]) -> String? {
+    guard let savedPosition else { return articles.first?.id }
+    if savedPosition == "newsi-list-top" { return savedPosition }
+    return articles.contains(where: { $0.id == savedPosition }) ? savedPosition : articles.first?.id
+}
+
 private enum TimelineScrollTarget: Equatable {
     case top
     case savedPosition
@@ -419,10 +428,7 @@ struct ContentView: View {
             let savedPosition = UserDefaults.standard.string(forKey: key)
             // A position belongs to one feed/category/tab only. Never apply an
             // anchor from another or outdated scope to the currently visible list.
-            let restoredPosition = savedPosition.flatMap { saved in
-                saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
-            } ?? articles.first?.id
-            timelinePositionID = restoredPosition
+            timelinePositionID = validatedTimelinePosition(savedPosition: savedPosition, in: articles)
         }
         .onChange(of: articles.count) { _, _ in
             guard !articles.isEmpty else { return }
@@ -442,9 +448,7 @@ struct ContentView: View {
             activeTimelineScopeKey = timelineScopeKey
             let savedPosition = UserDefaults.standard.string(forKey: timelineScopeKey)
                 ?? UserDefaults.standard.string(forKey: "newsi.timeline.position.v1")
-            let targetID = savedPosition.flatMap { saved in
-                saved == "newsi-list-top" || articles.contains(where: { $0.id == saved }) ? saved : nil
-            } ?? articles.first?.id
+            let targetID = validatedTimelinePosition(savedPosition: savedPosition, in: articles)
             timelinePositionID = targetID
             // Restore through scrollPosition's binding only. Calling scrollTo
             // here can assert when the target is not yet materialized by LazyVStack.
