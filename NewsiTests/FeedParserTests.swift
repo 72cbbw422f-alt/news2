@@ -798,6 +798,27 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    func testPartialRefreshKeepsSuccessfulArticlesButDoesNotMarkAllFeedsFresh() async {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiPartialRefreshTests-\\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiPartialRefreshTests.\\(identifier)")!
+        let counter = FeedRefreshCallCounter()
+        let loader: @Sendable (NewsFeed) async -> [NewsArticle]? = { feed in
+            await counter.record()
+            return feed.title == "The Verge" ? nil : []
+        }
+        let store = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: loader)
+
+        await store.refresh()
+        XCTAssertNil(store.lastUpdated, "A failed source must keep the overall refresh stale.")
+
+        await store.refreshIfStale(maxAge: 60 * 60)
+        let callsAfterRetry = await counter.count
+        XCTAssertEqual(callsAfterRetry, 6, "A partial refresh should be retried rather than skipped.")
+    }
+
+    @MainActor
     func testFailedFeedRefreshPreservesCachedAndSavedArticles() async {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
