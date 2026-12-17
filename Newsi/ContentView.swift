@@ -927,18 +927,28 @@ private struct ArticleWebReader: UIViewRepresentable {
                 // Capture publisher artwork independently from article-body extraction.
                 // Some sites expose a valid OG image even when their article markup
                 // cannot be extracted into the reader view.
-                const rawImage = document.querySelector('meta[property="og:image"]')?.content
-                    || document.querySelector('meta[name="twitter:image"]')?.content
-                    || document.querySelector('link[rel="image_src"]')?.href
-                    || '';
+                const imageMetadataSelectors = [
+                    'meta[property="og:image"]',
+                    'meta[property="og:image:secure_url"]',
+                    'meta[name="twitter:image"]',
+                    'meta[name="twitter:image:src"]',
+                    'link[rel="image_src"]',
+                    'meta[itemprop="image"]'
+                ];
                 let metadataImageURL = null;
-                if (rawImage.trim()) {
+                for (const selector of imageMetadataSelectors) {
+                    const element = document.querySelector(selector);
+                    const rawImage = element?.content || element?.getAttribute('href') || '';
+                    if (!rawImage.trim()) continue;
                     try {
-                        const candidate = new URL(rawImage, document.location.href);
+                        const candidate = new URL(rawImage.trim(), document.location.href);
                         if (['http:', 'https:'].includes(candidate.protocol) && candidate.host) {
                             metadataImageURL = candidate.href;
+                            break;
                         }
-                    } catch (_) {}
+                    } catch (_) {
+                        // An invalid metadata entry must not block later valid candidates.
+                    }
                 }
 
                 const selectors = [
