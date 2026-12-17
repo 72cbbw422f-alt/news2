@@ -6,21 +6,23 @@ import SafariServices
 import WebKit
 
 
-/// Counts newly discovered articles above the current timeline anchor.
-/// A missing, stale, or top-of-list anchor deliberately returns zero.
+/// Counts newly discovered articles from the current timeline anchor onward.
+/// At the top, all new articles remain; the count falls as the reader passes them.
 func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until positionID: String?) -> Int {
-    guard let positionID, positionID != "newsi-list-top" else { return 0 }
+    guard let positionID else { return 0 }
+    if positionID == "newsi-list-top" {
+        return articles.filter { article in
+            guard let firstSeenAt = article.firstSeenAt else { return false }
+            return firstSeenAt > visitDate
+        }.count
+    }
 
-    var count = 0
-    for article in articles {
-        if article.id == positionID {
-            return count
-        }
+    guard let anchorIndex = articles.firstIndex(where: { $0.id == positionID }) else { return 0 }
+    return articles[anchorIndex...].reduce(into: 0) { count, article in
         if let firstSeenAt = article.firstSeenAt, firstSeenAt > visitDate {
             count += 1
         }
     }
-    return 0
 }
 
 
