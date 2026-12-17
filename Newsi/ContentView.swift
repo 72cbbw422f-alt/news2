@@ -583,7 +583,13 @@ private struct CachedArticleImage: View {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard !Task.isCancelled,
                   let http = response as? HTTPURLResponse,
-                  (200..<300).contains(http.statusCode) else { return }
+                  (200..<300).contains(http.statusCode),
+                  data.count <= 20 * 1024 * 1024 else { return }
+
+            // Some publishers return an HTML error or anti-bot page with status 200.
+            // Reject explicit non-image MIME types before asking ImageIO to decode.
+            if let mimeType = http.mimeType?.lowercased(),
+               !mimeType.hasPrefix("image/") { return }
 
             let decodedResult = await Task.detached(priority: .utility) {
                 Self.decodeThumbnail(data)
