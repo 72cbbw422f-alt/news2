@@ -991,9 +991,15 @@ private struct ArticleWebReader: UIViewRepresentable {
                 content.querySelectorAll('img').forEach(image => {
                     // Prefer the publisher's lazy-loaded image over a tiny placeholder
                     // already present in src; several feeds/websites set both attributes.
-                    const lazySource = image.getAttribute('data-src') || image.getAttribute('data-original');
+                    const lazySource = image.getAttribute('data-lazy-src')
+                        || image.getAttribute('data-original-src')
+                        || image.getAttribute('data-src')
+                        || image.getAttribute('data-original');
                     if (lazySource) image.setAttribute('src', lazySource);
-                    const responsiveSources = image.getAttribute('data-srcset') || image.getAttribute('srcset') || '';
+                    const responsiveSources = image.getAttribute('data-lazy-srcset')
+                        || image.getAttribute('data-original-srcset')
+                        || image.getAttribute('data-srcset')
+                        || image.getAttribute('srcset') || '';
                     if (responsiveSources) {
                         const safeSources = responsiveSources.split(',')
                             .map(candidate => candidate.trim())
@@ -1012,7 +1018,11 @@ private struct ArticleWebReader: UIViewRepresentable {
                         if (safeSources.length) image.setAttribute('srcset', safeSources.join(', '));
                         else image.removeAttribute('srcset');
                     }
+                    image.removeAttribute('data-lazy-srcset');
+                    image.removeAttribute('data-original-srcset');
                     image.removeAttribute('data-srcset');
+                    image.removeAttribute('data-lazy-src');
+                    image.removeAttribute('data-original-src');
                     image.removeAttribute('data-src');
                     image.removeAttribute('data-original');
                     image.removeAttribute('loading');
