@@ -2071,5 +2071,54 @@ final class FeedParserTests: XCTestCase {
     }
 
 
+    func testRSSParserFindsAdditionalLazyImageSourceAttributes() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Additional lazy image attributes</title>
+              <link>https://example.com/news/lazy-attributes</link>
+              <description><![CDATA[
+                <img src="https://cdn.example.com/placeholder.gif"
+                     data-original-src="/images/original-photo.webp">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://example.com/images/original-photo.webp"
+        )
+    }
+
+    func testRSSParserFindsLargestAdditionalLazySrcsetCandidate() {
+        let xml = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0">
+          <channel>
+            <item>
+              <title>Additional lazy srcset attributes</title>
+              <link>https://example.com/news/lazy-srcset</link>
+              <description><![CDATA[
+                <img src="https://cdn.example.com/placeholder.gif"
+                     data-lazy-srcset="https://cdn.example.com/photo-small.jpg 480w, https://cdn.example.com/photo-large.jpg 1400w">
+              ]]></description>
+            </item>
+          </channel>
+        </rss>
+        """
+
+        let articles = RSSParser.parse(data: Data(xml.utf8), source: "Example", feedURL: feedURL)
+
+        XCTAssertEqual(
+            articles?.first?.imageURL?.absoluteString,
+            "https://cdn.example.com/photo-large.jpg"
+        )
+    }
 
 }
