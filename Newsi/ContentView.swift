@@ -1164,6 +1164,7 @@ private struct DiscoverView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var requestTask: Task<Void, Never>?
+    @State private var activeRequestID = UUID()
 
     private let topics: [(title: String, tag: String)] = [
         ("Nyheter", "news"),
@@ -1290,8 +1291,9 @@ private struct DiscoverView: View {
             if results.isEmpty { loadDirectory() }
         }
         .onDisappear {
-            // A cancelled directory request must not leave the discovery screen
-            // showing a permanent spinner when the user returns to cached results.
+            // Invalidate the request before cancelling it so a response already
+            // queued on the main actor cannot update a screen that has disappeared.
+            activeRequestID = UUID()
             requestTask?.cancel()
             requestTask = nil
             isLoading = false
@@ -1300,17 +1302,24 @@ private struct DiscoverView: View {
 
     private func loadDirectory() {
         requestTask?.cancel()
+        let requestID = UUID()
+        activeRequestID = requestID
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parameterName = query.isEmpty ? "tag" : "q"
+        let parameterValue = query.isEmpty ? selectedTopic : query
+
         requestTask = Task {
             await MainActor.run {
+                guard activeRequestID == requestID else { return }
                 isLoading = true
                 errorMessage = nil
             }
+            guard !Task.isCancelled else { return }
             do {
                 var components = URLComponents(string: "https://rss.mobi/api/v1/feeds")!
                 components.queryItems = [
                     URLQueryItem(name: "limit", value: "30"),
-                    URLQueryItem(name: searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "tag" : "q",
-                                 value: searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? selectedTopic : searchText)
+                    URLQueryItem(name: parameterName, value: parameterValue)
                 ]
                 guard let url = components.url else { throw URLError(.badURL) }
                 var request = URLRequest(url: url)
@@ -1323,6 +1332,7 @@ private struct DiscoverView: View {
                 let decoded = try JSONDecoder().decode(DirectoryResponse.self, from: data)
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
+                    guard activeRequestID == requestID else { return }
                     results = decoded.feeds
                     isLoading = false
                     errorMessage = nil
@@ -1330,6 +1340,7 @@ private struct DiscoverView: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
+                    guard activeRequestID == requestID else { return }
                     isLoading = false
                     errorMessage = "Katalogen kunde inte hämtas just nu. Dina befintliga källor påverkas inte."
                 }
