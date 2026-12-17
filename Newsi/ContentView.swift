@@ -465,6 +465,12 @@ struct ContentView: View {
                 targetID = timelinePositionID
             case .today:
                 targetID = articles.first(where: { Calendar.current.isDateInToday($0.publishedAt) })?.id
+                // Keep the visible position, the unread-new counter and the
+                // persisted return anchor in sync when jumping to today's news.
+                if let targetID {
+                    timelinePositionID = targetID
+                    UserDefaults.standard.set(targetID, forKey: activeTimelineScopeKey)
+                }
             }
             guard let targetID else { return }
             withAnimation(.easeInOut(duration: 0.35)) {
