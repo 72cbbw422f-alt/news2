@@ -978,7 +978,17 @@ final class RSSParser: NSObject, XMLParserDelegate {
 
         let fullRange = NSRange(html.startIndex..., in: html)
         let tags = expression.matches(in: html, range: fullRange)
-        let attributes = ["data-src", "data-original", "data-lazy-src", "data-srcset", "srcset", "src"]
+        let attributes = [
+            "data-original-src",
+            "data-lazy-src",
+            "data-src",
+            "data-original",
+            "data-original-srcset",
+            "data-lazy-srcset",
+            "data-srcset",
+            "srcset",
+            "src"
+        ]
 
         // Try every image element. Feeds often put tracking pixels or empty
         // placeholders before the actual article photograph.
