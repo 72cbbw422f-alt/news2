@@ -1133,6 +1133,14 @@ private struct ArticleWebReader: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             onExtractionResult(false)
         }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            // iOS may terminate WebKit's content process under memory pressure.
+            // Treat this like an extraction failure so the reader does not remain
+            // stuck on a blank web view; ArticleReaderView will show its RSS fallback.
+            readerDocumentReady = false
+            onExtractionResult(false)
+        }
     }
 }
 
