@@ -16,13 +16,15 @@ final class FeedParserTests: XCTestCase {
         let newOne = makeArticle(id: "new-1", firstSeenAt: Date(timeIntervalSince1970: 1_100))
         let legacy = makeArticle(id: "legacy", firstSeenAt: nil)
         let newTwo = makeArticle(id: "new-2", firstSeenAt: Date(timeIntervalSince1970: 1_200))
-        let articles = [newOne, legacy, old, newTwo]
+        let oldAfterNewStories = makeArticle(id: "old-after", firstSeenAt: Date(timeIntervalSince1970: 950))
+        let articles = [newOne, legacy, old, newTwo, oldAfterNewStories]
 
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "newsi-list-top"), 2)
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "new-1"), 2)
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "legacy"), 1)
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "old"), 1)
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "new-2"), 1)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "old-after"), 0)
     }
 
     func testNewArticleCountReturnsZeroForMissingOrStaleAnchor() {
