@@ -1002,14 +1002,16 @@ private struct ArticleWebReader: UIViewRepresentable {
                 }
                 if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
-                content.querySelectorAll('img').forEach(image => {
-                    // Prefer the publisher's lazy-loaded image over a tiny placeholder
-                    // already present in src; several feeds/websites set both attributes.
-                    const lazySource = image.getAttribute('data-lazy-src')
-                        || image.getAttribute('data-original-src')
-                        || image.getAttribute('data-src')
-                        || image.getAttribute('data-original');
-                    if (lazySource) image.setAttribute('src', lazySource);
+                content.querySelectorAll('img,source').forEach(image => {
+                    // Handle responsive <picture><source> elements as well as <img>.
+                    // A valid source srcset takes precedence over the fallback img src.
+                    if (image.tagName.toLowerCase() === 'img') {
+                        const lazySource = image.getAttribute('data-lazy-src')
+                            || image.getAttribute('data-original-src')
+                            || image.getAttribute('data-src')
+                            || image.getAttribute('data-original');
+                        if (lazySource) image.setAttribute('src', lazySource);
+                    }
                     const responsiveSources = image.getAttribute('data-lazy-srcset')
                         || image.getAttribute('data-original-srcset')
                         || image.getAttribute('data-srcset')
@@ -1019,7 +1021,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                             .map(candidate => candidate.trim())
                             .filter(Boolean)
                             .map(candidate => {
-                                const parts = candidate.split(/\s+/);
+                                const parts = candidate.split(/\\s+/);
                                 try {
                                     const resolved = new URL(parts[0], document.location.href);
                                     if (!['http:', 'https:'].includes(resolved.protocol)) return null;
@@ -1039,7 +1041,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                     image.removeAttribute('data-original-src');
                     image.removeAttribute('data-src');
                     image.removeAttribute('data-original');
-                    image.removeAttribute('loading');
+                    if (image.tagName.toLowerCase() === 'img') image.removeAttribute('loading');
                 });
                 content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,object,embed,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
                 // Publisher HTML is untrusted. Keep article markup, but strip executable
