@@ -937,18 +937,22 @@ private struct ArticleWebReader: UIViewRepresentable {
                 ];
                 let metadataImageURL = null;
                 for (const selector of imageMetadataSelectors) {
-                    const element = document.querySelector(selector);
-                    const rawImage = element?.content || element?.getAttribute('href') || '';
-                    if (!rawImage.trim()) continue;
-                    try {
-                        const candidate = new URL(rawImage.trim(), document.location.href);
-                        if (['http:', 'https:'].includes(candidate.protocol) && candidate.host) {
-                            metadataImageURL = candidate.href;
-                            break;
+                    // Publishers sometimes emit several OG image tags; the first can
+                    // be empty or malformed while a later tag contains the real artwork.
+                    for (const element of document.querySelectorAll(selector)) {
+                        const rawImage = element.content || element.getAttribute('href') || '';
+                        if (!rawImage.trim()) continue;
+                        try {
+                            const candidate = new URL(rawImage.trim(), document.location.href);
+                            if (['http:', 'https:'].includes(candidate.protocol) && candidate.host) {
+                                metadataImageURL = candidate.href;
+                                break;
+                            }
+                        } catch (_) {
+                            // An invalid metadata entry must not block later candidates.
                         }
-                    } catch (_) {
-                        // An invalid metadata entry must not block later valid candidates.
                     }
+                    if (metadataImageURL) break;
                 }
 
                 const selectors = [
