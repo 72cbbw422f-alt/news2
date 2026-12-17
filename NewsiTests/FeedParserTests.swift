@@ -10,25 +10,26 @@ private actor FeedRefreshCallCounter {
 final class FeedParserTests: XCTestCase {
     private let feedURL = URL(string: "https://example.com/feed.xml")!
 
-    func testNewArticleCountIncludesOnlyNewStoriesAboveTimelineAnchor() {
+    func testNewArticleCountStartsWithAllNewStoriesAndFallsAsReaderPassesThem() {
         let visitDate = Date(timeIntervalSince1970: 1_000)
         let old = makeArticle(id: "old", firstSeenAt: Date(timeIntervalSince1970: 900))
         let newOne = makeArticle(id: "new-1", firstSeenAt: Date(timeIntervalSince1970: 1_100))
         let legacy = makeArticle(id: "legacy", firstSeenAt: nil)
         let newTwo = makeArticle(id: "new-2", firstSeenAt: Date(timeIntervalSince1970: 1_200))
+        let articles = [newOne, legacy, old, newTwo]
 
-        XCTAssertEqual(
-            countNewArticles(in: [newOne, legacy, old, newTwo], after: visitDate, until: "old"),
-            1
-        )
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "newsi-list-top"), 2)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "new-1"), 2)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "legacy"), 1)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "old"), 1)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "new-2"), 1)
     }
 
-    func testNewArticleCountReturnsZeroForTopMissingOrStaleAnchor() {
+    func testNewArticleCountReturnsZeroForMissingOrStaleAnchor() {
         let visitDate = Date(timeIntervalSince1970: 1_000)
         let article = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
         let articles = [article]
 
-        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "newsi-list-top"), 0)
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 0)
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
     }
