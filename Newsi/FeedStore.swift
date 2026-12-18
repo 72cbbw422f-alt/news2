@@ -221,10 +221,14 @@ final class FeedStore: ObservableObject {
     var unreadArticles: [NewsArticle] { articles.filter { !$0.isRead } }
 
     func matchesSearch(_ article: NewsArticle, query: String) -> Bool {
-        let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedTerms = query
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        guard !normalizedQuery.isEmpty else { return true }
-        return searchIndex[article.id]?.contains(normalizedQuery) ?? false
+            .split(whereSeparator: \.isWhitespace)
+        guard !normalizedTerms.isEmpty else { return true }
+        guard let indexedText = searchIndex[article.id] else { return false }
+        // Every term must match, but terms may occur in any order and in
+        // different indexed fields (headline, source, summary or article URL).
+        return normalizedTerms.allSatisfy { indexedText.contains($0) }
     }
 
     private func rebuildSearchIndex() {
