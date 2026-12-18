@@ -61,7 +61,7 @@ final class FeedParserTests: XCTestCase {
         let article = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
         let articles = [article]
 
-        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 0)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 1)
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
     }
 
