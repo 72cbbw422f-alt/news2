@@ -65,6 +65,52 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
     }
 
+    func testRelatedArticleRankingGivesHeadlineMatchesDoubleWeight() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        let current = NewsArticle(
+            id: "current", title: "Apple launches new iPhone",
+            summary: "A report about the latest device.", link: URL(string: "https://example.com/current")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+        let bodyOnly = NewsArticle(
+            id: "body", title: "Technology update",
+            summary: "Apple launches an important product today.",
+            link: URL(string: "https://example.com/body")!, source: "Example",
+            publishedAt: date, imageURL: nil
+        )
+        let headlineMatch = NewsArticle(
+            id: "headline", title: "Apple launches device",
+            summary: "A separate report.", link: URL(string: "https://example.com/headline")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+
+        let ranked = rankRelatedArticles(for: current, among: [bodyOnly, headlineMatch])
+
+        XCTAssertEqual(ranked.map(\\.id), ["headline", "body"])
+    }
+
+    func testRelatedArticleRankingIgnoresStopwordsAndUsesStableTieBreakers() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        let current = NewsArticle(
+            id: "current", title: "Apple launches device",
+            summary: "A useful technology report.", link: URL(string: "https://example.com/current")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+        let makeCandidate: (String) -> NewsArticle = { id in
+            NewsArticle(
+                id: id, title: "Technology update",
+                summary: "Apple launches och att det.",
+                link: URL(string: "https://example.com/\\(id)")!,
+                source: "Example", publishedAt: date, imageURL: nil
+            )
+        }
+
+        let ranked = rankRelatedArticles(for: current, among: [makeCandidate("z"), makeCandidate("a")])
+
+        XCTAssertEqual(ranked.map(\\.id), ["a", "z"])
+        XCTAssertTrue(rankRelatedArticles(for: current, among: [], limit: 0).isEmpty)
+    }
+
     private func makeArticle(id: String, firstSeenAt: Date?) -> NewsArticle {
         NewsArticle(
             id: id,
