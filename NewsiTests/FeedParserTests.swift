@@ -1808,6 +1808,17 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(importedStore.feeds.first(where: { $0.url.host == "example.com" })?.title, "Mac & iPhone <nytt>")
         XCTAssertEqual(importedStore.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
         XCTAssertTrue(importedStore.categories.contains("Teknik / Apple"))
+        XCTAssertTrue(importedStore.categories.contains("Tom kategori"))
+
+        let emptyCategoryStore = FeedStore(
+            storageDirectory: directory.appendingPathComponent("empty-category-round-trip", isDirectory: true),
+            defaults: UserDefaults(suiteName: "NewsiOPMLEmptyCategory.\(identifier)")!
+        )
+        let emptyCategoryExport = OPMLExporter.export(feeds: [], categories: ["Bara tom kategori"])
+        let emptyCategoryResult = try emptyCategoryStore.importOPML(data: emptyCategoryExport)
+        XCTAssertEqual(emptyCategoryResult.imported, 0)
+        XCTAssertEqual(emptyCategoryResult.invalid, 0)
+        XCTAssertTrue(emptyCategoryStore.categories.contains("Bara tom kategori"))
     }
 
     func testOPMLRejectsNonOPMLXML() {
