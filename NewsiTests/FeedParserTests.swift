@@ -780,7 +780,10 @@ final class FeedParserTests: XCTestCase {
         XCTAssertTrue(store.matchesSearch(article, query: "MALMO"))
         XCTAssertTrue(store.matchesSearch(article, query: "KULTUR"))
         XCTAssertTrue(store.matchesSearch(article, query: "EXAMPLE.COM/CAFE-STORY"))
+        XCTAssertTrue(store.matchesSearch(article, query: "bibliotek CAFE"))
+        XCTAssertTrue(store.matchesSearch(article, query: "kultur MALMO"))
         XCTAssertFalse(store.matchesSearch(article, query: "Göteborg"))
+        XCTAssertFalse(store.matchesSearch(article, query: "kultur Göteborg"))
         XCTAssertTrue(store.matchesSearch(article, query: "   "))
     }
 
