@@ -700,6 +700,7 @@ private struct ArticleReaderView: View {
     @State private var textScale: CGFloat = 1.0
     @State private var presentedBrowser: ReaderBrowserDestination?
     @State private var selectedRelatedArticle: NewsArticle?
+    @State private var showRelatedArticles = false
     @State private var showSummary = false
     let article: NewsArticle
 
@@ -777,6 +778,33 @@ private struct ArticleReaderView: View {
             NavigationStack {
                 ArticleReaderView(article: related)
                     .environmentObject(store)
+            }
+        }
+        .sheet(isPresented: $showRelatedArticles) {
+            NavigationStack {
+                List(relatedArticles) { related in
+                    NavigationLink {
+                        ArticleReaderView(article: related)
+                            .environmentObject(store)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(related.title)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.primary)
+                            Text(related.source)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .navigationTitle("Relaterade artiklar")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Klar") { showRelatedArticles = false }
+                    }
+                }
             }
         }
     }
@@ -956,6 +984,12 @@ private struct ArticleReaderView: View {
                           systemImage: showSummary ? "globe" : "text.alignleft")
                 }
                 .disabled(extractionSucceeded != true)
+                Button {
+                    showRelatedArticles = true
+                } label: {
+                    Label("Relaterade artiklar", systemImage: "text.page")
+                }
+                .disabled(relatedArticles.isEmpty)
                 Button { presentedBrowser = ReaderBrowserDestination(url: currentArticle.link) } label: {
                     Label("Öppna i Safari-läsare", systemImage: "safari")
                 }
