@@ -7,6 +7,35 @@ private actor FeedRefreshCallCounter {
     func record() { count += 1 }
 }
 
+private actor FeedRefreshGate {
+    private(set) var startedCalls = 0
+    private var startWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func enterAndWait() async {
+        startedCalls += 1
+        let ready = startWaiters.filter { startedCalls >= $0.0 }
+        startWaiters.removeAll { startedCalls >= $0.0 }
+        ready.forEach { $0.1.resume() }
+        await withCheckedContinuation { continuation in
+            releaseWaiters.append(continuation)
+        }
+    }
+
+    func waitUntilStarted(_ target: Int) async {
+        guard startedCalls < target else { return }
+        await withCheckedContinuation { continuation in
+            startWaiters.append((target, continuation))
+        }
+    }
+
+    func releaseAll() {
+        let pending = releaseWaiters
+        releaseWaiters.removeAll()
+        pending.forEach { $0.resume() }
+    }
+}
+
 final class FeedParserTests: XCTestCase {
     private let feedURL = URL(string: "https://example.com/feed.xml")!
 
@@ -2193,6 +2222,39 @@ final class FeedParserTests: XCTestCase {
             articles?.first?.imageURL?.absoluteString,
             "https://cdn.example.com/photo-large.jpg"
         )
+    }
+
+    @MainActor
+    func testOverlappingRefreshRequestsAreCoalescedIntoOneFollowUpPass() async {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOverlappingRefreshTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOverlappingRefreshTests.\(identifier)")!
+        let gate = FeedRefreshGate()
+        let loader: @Sendable (NewsFeed) async -> [NewsArticle]? = { _ in
+            await gate.enterAndWait()
+            return []
+        }
+        let store = FeedStore(storageDirectory: directory, defaults: defaults, articleLoader: loader)
+
+        let firstRefresh = Task {
+            await store.refresh()
+        }
+
+        // The store starts three feed requests concurrently. Hold them open so
+        // a second user/system refresh arrives while the first pass is active.
+        await gate.waitUntilStarted(3)
+        await store.refresh()
+        await gate.releaseAll()
+
+        // The overlapping request should schedule exactly one additional pass.
+        await gate.waitUntilStarted(6)
+        await gate.releaseAll()
+        await firstRefresh.value
+
+        let totalCalls = await gate.startedCalls
+        XCTAssertEqual(totalCalls, 6, "Overlapping refresh requests should produce one follow-up pass, not parallel duplicate refreshes.")
+        XCTAssertFalse(store.isRefreshing)
     }
 
 }
