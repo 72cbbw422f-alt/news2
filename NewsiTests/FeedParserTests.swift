@@ -1814,7 +1814,10 @@ final class FeedParserTests: XCTestCase {
             storageDirectory: directory.appendingPathComponent("empty-category-round-trip", isDirectory: true),
             defaults: UserDefaults(suiteName: "NewsiOPMLEmptyCategory.\(identifier)")!
         )
-        let emptyCategoryExport = OPMLExporter.export(feeds: [], categories: ["Bara tom kategori"])
+        let emptyCategoryExport = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <opml version="2.0"><head><title>Empty</title></head><body><outline text="Bara tom kategori" /></body></opml>
+        """.utf8)
         let emptyCategoryResult = try emptyCategoryStore.importOPML(data: emptyCategoryExport)
         XCTAssertEqual(emptyCategoryResult.imported, 0)
         XCTAssertEqual(emptyCategoryResult.invalid, 0)
