@@ -1017,6 +1017,7 @@ private struct ArticleWebReader: UIViewRepresentable {
         webView.scrollView.backgroundColor = webView.backgroundColor
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
         webView.allowsBackForwardNavigationGestures = true
+        context.coordinator.startLoadingTimeout()
         webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 25))
         return webView
     }
@@ -1032,6 +1033,27 @@ private struct ArticleWebReader: UIViewRepresentable {
         private let onArticleText: (String) -> Void
         private var attemptedExtraction = false
         private var readerDocumentReady = false
+        private var loadingTimeout: DispatchWorkItem?
+        private var hasReportedResult = false
+
+        func startLoadingTimeout() {
+            let timeout = DispatchWorkItem { [weak self] in
+                guard let self, !self.hasReportedResult else { return }
+                self.hasReportedResult = true
+                self.readerDocumentReady = false
+                self.onExtractionResult(false)
+            }
+            loadingTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: timeout)
+        }
+
+        private func finishExtraction(_ succeeded: Bool) {
+            guard !hasReportedResult else { return }
+            hasReportedResult = true
+            loadingTimeout?.cancel()
+            loadingTimeout = nil
+            onExtractionResult(succeeded)
+        }
         private var currentTextScale: CGFloat = 1.0
         private var appliedTextScale: CGFloat?
 
@@ -1312,6 +1334,9 @@ private struct ArticleWebReader: UIViewRepresentable {
                     let payload = result as? [String: Any]
                     let succeeded = (payload?["success"] as? Bool) == true && error == nil
                     self.readerDocumentReady = succeeded
+                    self.loadingTimeout?.cancel()
+                    self.loadingTimeout = nil
+                    self.hasReportedResult = true
                     if succeeded, let articleText = payload?["articleText"] as? String, articleText.count >= 250 {
                         self.onArticleText(articleText)
                     }
@@ -1336,11 +1361,11 @@ private struct ArticleWebReader: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            onExtractionResult(false)
+            finishExtraction(false)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            onExtractionResult(false)
+            finishExtraction(false)
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -1348,7 +1373,7 @@ private struct ArticleWebReader: UIViewRepresentable {
             // Treat this like an extraction failure so the reader does not remain
             // stuck on a blank web view; ArticleReaderView will show its RSS fallback.
             readerDocumentReady = false
-            onExtractionResult(false)
+            finishExtraction(false)
         }
     }
 }
