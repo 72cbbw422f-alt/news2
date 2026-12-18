@@ -1809,6 +1809,7 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(importedStore.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
         XCTAssertTrue(importedStore.categories.contains("Teknik / Apple"))
         XCTAssertTrue(importedStore.categories.contains("Tom kategori"))
+        XCTAssertEqual(Set(importedStore.categories), Set(store.categories))
 
         let emptyCategoryStore = FeedStore(
             storageDirectory: directory.appendingPathComponent("empty-category-round-trip", isDirectory: true),
