@@ -1057,8 +1057,22 @@ private struct ArticleWebReader: UIViewRepresentable {
                 const domLength = source ? (source.innerText || '').trim().length : 0;
                 if (structuredBody.trim().length >= 250
                     && (!source || structuredBody.trim().length > domLength * 1.15)) {
-                    const structuredDocument = new DOMParser().parseFromString(structuredBody, 'text/html');
-                    source = structuredDocument.body;
+                    const looksLikeHTML = /<\/?[a-z][\s\S]*?>/i.test(structuredBody);
+                    if (looksLikeHTML) {
+                        const structuredDocument = new DOMParser().parseFromString(structuredBody, 'text/html');
+                        source = structuredDocument.body;
+                    } else {
+                        // schema.org articleBody is commonly plain text. Preserve its
+                        // paragraph breaks instead of letting HTML whitespace collapse them.
+                        const structuredDocument = document.implementation.createHTMLDocument('');
+                        const paragraphs = structuredBody.trim().split(/\n\s*\n|\r\n\s*\r\n/).filter(Boolean);
+                        for (const paragraphText of paragraphs) {
+                            const paragraph = structuredDocument.createElement('p');
+                            paragraph.textContent = paragraphText.trim();
+                            structuredDocument.body.appendChild(paragraph);
+                        }
+                        source = structuredDocument.body;
+                    }
                 }
                 if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
