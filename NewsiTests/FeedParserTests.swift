@@ -1772,8 +1772,14 @@ final class FeedParserTests: XCTestCase {
         let defaults = UserDefaults(suiteName: "NewsiOPMLExport.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
 
+        store.createCategory("Teknik")
         store.createCategory("Teknik / Apple")
         store.createCategory("Tom kategori")
+        store.addFeed(
+            title: "Teknik – huvudflöde",
+            urlString: "https://example.com/technology.xml",
+            category: "Teknik"
+        )
         store.addFeed(
             title: "Mac & iPhone <nytt>",
             urlString: "https://example.com/feed.xml?one=1&two=2",
@@ -1803,7 +1809,7 @@ final class FeedParserTests: XCTestCase {
             defaults: UserDefaults(suiteName: "NewsiOPMLRoundTrip.\(identifier)")!
         )
         let result = try importedStore.importOPML(data: exported)
-        XCTAssertEqual(result.imported, 2)
+        XCTAssertEqual(result.imported, 3)
         XCTAssertEqual(result.invalid, 0)
         XCTAssertEqual(importedStore.feeds.first(where: { $0.url.host == "example.com" })?.title, "Mac & iPhone <nytt>")
         XCTAssertEqual(importedStore.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
