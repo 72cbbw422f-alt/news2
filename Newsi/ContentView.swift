@@ -846,7 +846,13 @@ private struct ArticleReaderView: View {
                 return (candidate, score)
             }
             .filter { $0.1 >= 2 }
-            .sorted { $0.1 > $1.1 }
+            .sorted { lhs, rhs in
+                if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+                if lhs.0.publishedAt != rhs.0.publishedAt {
+                    return lhs.0.publishedAt > rhs.0.publishedAt
+                }
+                return lhs.0.id < rhs.0.id
+            }
             .prefix(5)
             .map { $0.0 }
     }
