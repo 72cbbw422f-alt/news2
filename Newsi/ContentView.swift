@@ -841,7 +841,8 @@ private struct ArticleReaderView: View {
                     .components(separatedBy: CharacterSet.alphanumerics.inverted)
                     .filter { $0.count > 3 && !stopWords.contains($0) })
                 let titleMatches = words.intersection(candidateTitleWords).count
-                let score = words.intersection(candidateWords).count + titleMatches * 2
+                // Title matches are already included in candidateWords; add one extra point so title terms count twice overall.
+                let score = words.intersection(candidateWords).count + titleMatches
                 return (candidate, score)
             }
             .filter { $0.1 >= 2 }
