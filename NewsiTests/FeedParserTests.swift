@@ -1768,8 +1768,8 @@ final class FeedParserTests: XCTestCase {
     func testOPMLExportRoundTripsNestedCategoriesAndEscapesXML() throws {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiOPMLExport-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiOPMLExport.\\(identifier)")!
+            .appendingPathComponent("NewsiOPMLExport-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLExport.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
 
         store.createCategory("Teknik / Apple")
@@ -1800,7 +1800,7 @@ final class FeedParserTests: XCTestCase {
 
         let importedStore = FeedStore(
             storageDirectory: directory.appendingPathComponent("round-trip", isDirectory: true),
-            defaults: UserDefaults(suiteName: "NewsiOPMLRoundTrip.\\(identifier)")!
+            defaults: UserDefaults(suiteName: "NewsiOPMLRoundTrip.\(identifier)")!
         )
         let result = try importedStore.importOPML(data: exported)
         XCTAssertEqual(result.imported, 2)
