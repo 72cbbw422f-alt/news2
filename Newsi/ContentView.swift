@@ -696,6 +696,7 @@ private struct ArticleReaderView: View {
     @EnvironmentObject private var store: FeedStore
     @Environment(\.dismiss) private var dismiss
     @State private var extractionSucceeded: Bool?
+    @State private var extractedArticleText = ""
     @State private var textScale: CGFloat = 1.0
     @State private var presentedBrowser: ReaderBrowserDestination?
     @State private var selectedRelatedArticle: NewsArticle?
@@ -722,6 +723,9 @@ private struct ArticleReaderView: View {
                 },
                 onImageFound: { imageURL in
                     store.setImageURL(imageURL, for: article.id)
+                },
+                onArticleText: { text in
+                    extractedArticleText = text
                 }
             )
             .background(Color(red: 0.97, green: 0.97, blue: 0.95))
@@ -811,7 +815,8 @@ private struct ArticleReaderView: View {
     }
 
     private var condensedSummary: String {
-        let text = currentArticle.plainSummary
+        let sourceText = extractedArticleText.count >= 250 ? extractedArticleText : currentArticle.plainSummary
+        let text = sourceText
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let sentences = text.components(separatedBy: NSCharacterSet(charactersIn: ".!?").union(.newlines))
@@ -885,7 +890,9 @@ private struct ArticleReaderView: View {
                         .lineSpacing(8)
                         .foregroundStyle(Color.primary.opacity(0.88))
                         .textSelection(.enabled)
-                    Text("En automatisk textförkortning som väljer ut centrala meningar ur RSS-underlaget. Kontrollera originalet för fullständiga detaljer.")
+                    Text(extractedArticleText.count >= 250
+                         ? "Förkortningen bygger på den extraherade artikeltexten."
+                         : "Förkortningen bygger på RSS-texten eftersom hela artikeln inte kunde hämtas.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -993,9 +1000,11 @@ private struct ArticleWebReader: UIViewRepresentable {
     let onOpenLink: (URL) -> Void
     let onExtractionResult: (Bool) -> Void
     let onImageFound: (URL) -> Void
+    let onArticleText: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult, onImageFound: onImageFound)
+        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult,
+                    onImageFound: onImageFound, onArticleText: onArticleText)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -1020,6 +1029,7 @@ private struct ArticleWebReader: UIViewRepresentable {
         private let onOpenLink: (URL) -> Void
         private let onExtractionResult: (Bool) -> Void
         private let onImageFound: (URL) -> Void
+        private let onArticleText: (String) -> Void
         private var attemptedExtraction = false
         private var readerDocumentReady = false
         private var currentTextScale: CGFloat = 1.0
@@ -1033,10 +1043,11 @@ private struct ArticleWebReader: UIViewRepresentable {
         }
 
         init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void,
-             onImageFound: @escaping (URL) -> Void) {
+             onImageFound: @escaping (URL) -> Void, onArticleText: @escaping (String) -> Void) {
             self.onOpenLink = onOpenLink
             self.onExtractionResult = onExtractionResult
             self.onImageFound = onImageFound
+            self.onArticleText = onArticleText
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -1257,6 +1268,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                     });
                 });
                 if ((content.innerText || '').trim().length < 250) return { success: false, imageURL: metadataImageURL };
+                const extractedText = (content.innerText || '').trim();
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
                 const date = document.querySelector('time')?.getAttribute('datetime') || '';
@@ -1291,7 +1303,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                 articleBody.innerHTML = content.innerHTML;
                 body.appendChild(articleBody);
                 document.documentElement.replaceChildren(head, body);
-                return { success: true, imageURL: metadataImageURL };
+                return { success: true, imageURL: metadataImageURL, articleText: extractedText };
             })();
             """#
             webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
@@ -1300,6 +1312,9 @@ private struct ArticleWebReader: UIViewRepresentable {
                     let payload = result as? [String: Any]
                     let succeeded = (payload?["success"] as? Bool) == true && error == nil
                     self.readerDocumentReady = succeeded
+                    if succeeded, let articleText = payload?["articleText"] as? String, articleText.count >= 250 {
+                        self.onArticleText(articleText)
+                    }
                     // Publisher artwork is useful even when article extraction falls back.
                     if error == nil, let rawImage = payload?["imageURL"] as? String,
                        let imageURL = URL(string: rawImage),
