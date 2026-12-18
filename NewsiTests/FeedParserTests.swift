@@ -7,7 +7,6 @@ private actor FeedRefreshCallCounter {
     func record() { count += 1 }
 }
 
-
 private actor FeedRefreshGate {
     private(set) var startedCalls = 0
     private var startWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
@@ -2225,13 +2224,12 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
-
     @MainActor
     func testOverlappingRefreshRequestsAreCoalescedIntoOneFollowUpPass() async {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiOverlappingRefreshTests-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiOverlappingRefreshTests.\\(identifier)")!
+            .appendingPathComponent("NewsiOverlappingRefreshTests-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOverlappingRefreshTests.\(identifier)")!
         let gate = FeedRefreshGate()
         let loader: @Sendable (NewsFeed) async -> [NewsArticle]? = { _ in
             await gate.enterAndWait()
@@ -2258,6 +2256,5 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(totalCalls, 6, "Overlapping refresh requests should produce one follow-up pass, not parallel duplicate refreshes.")
         XCTAssertFalse(store.isRefreshing)
     }
-
 
 }
