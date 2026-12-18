@@ -1090,6 +1090,8 @@ final class OPMLParser: NSObject, XMLParserDelegate {
     private var feeds: [OPMLFeed] = []
     private var categories: [String] = []
     private var folderStack: [String] = []
+    private var folderHasNestedFolder: [Bool] = []
+    private var folderHasDirectFeed: [Bool] = []
     private var outlineIsFolder: [Bool] = []
     private var invalid = 0
     private var rootElement = ""
@@ -1132,6 +1134,9 @@ final class OPMLParser: NSObject, XMLParserDelegate {
         let declaresFeedURL = attribute("xmlUrl", in: attributeDict) != nil || attribute("url", in: attributeDict) != nil
 
         if let feedURL {
+            if !folderHasDirectFeed.isEmpty {
+                folderHasDirectFeed[folderHasDirectFeed.count - 1] = true
+            }
             feeds.append(OPMLFeed(
                 title: title,
                 url: feedURL,
@@ -1144,9 +1149,12 @@ final class OPMLParser: NSObject, XMLParserDelegate {
         } else {
             let folderName = title.trimmingCharacters(in: .whitespacesAndNewlines)
             if !folderName.isEmpty {
+                if !folderHasNestedFolder.isEmpty {
+                    folderHasNestedFolder[folderHasNestedFolder.count - 1] = true
+                }
                 folderStack.append(folderName)
-                let categoryPath = folderStack.joined(separator: " / ")
-                if !categories.contains(categoryPath) { categories.append(categoryPath) }
+                folderHasNestedFolder.append(false)
+                folderHasDirectFeed.append(false)
                 outlineIsFolder.append(true)
             } else {
                 outlineIsFolder.append(false)
@@ -1158,6 +1166,14 @@ final class OPMLParser: NSObject, XMLParserDelegate {
         guard elementName.lowercased() == "outline" else { return }
         guard let wasFolder = outlineIsFolder.popLast() else { return }
         if wasFolder, !folderStack.isEmpty {
+            let hasNestedFolder = folderHasNestedFolder.popLast() ?? false
+            let hasDirectFeed = folderHasDirectFeed.popLast() ?? false
+            // A folder that only contains subfolders is a path container, not
+            // a separate category in Newsi's flat category-path model.
+            if !hasNestedFolder || hasDirectFeed {
+                let categoryPath = folderStack.joined(separator: " / ")
+                if !categories.contains(categoryPath) { categories.append(categoryPath) }
+            }
             folderStack.removeLast()
         }
     }
