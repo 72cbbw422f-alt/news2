@@ -770,6 +770,56 @@ private struct ArticleReaderView: View {
         }
     }
 
+    private enum SummaryLength: String, CaseIterable, Identifiable {
+        case short = "Kort"
+        case standard = "Normal"
+        case detailed = "Detaljerad"
+        var id: String { rawValue }
+    }
+
+    @State private var summaryLength: SummaryLength = .standard
+
+    private var relatedArticles: [NewsArticle] {
+        let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this"]
+        let words = Set((currentArticle.title + " " + currentArticle.plainSummary)
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 3 && !stopWords.contains($0) })
+        guard !words.isEmpty else { return [] }
+        return store.articles
+            .filter { $0.id != currentArticle.id }
+            .map { candidate -> (NewsArticle, Int) in
+                let candidateWords = Set((candidate.title + " " + candidate.plainSummary)
+                    .lowercased()
+                    .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                    .filter { $0.count > 3 && !stopWords.contains($0) })
+                let titleMatches = words.intersection(Set(candidate.title.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted))).count
+                let score = words.intersection(candidateWords).count + titleMatches * 2
+                return (candidate, score)
+            }
+            .filter { $0.1 >= 2 }
+            .sorted { $0.1 > $1.1 }
+            .prefix(5)
+            .map { $0.0 }
+    }
+
+    private var condensedSummary: String {
+        let text = currentArticle.plainSummary
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let sentences = text.components(separatedBy: NSCharacterSet(charactersIn: ".!?").union(.newlines))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let limit: Int
+        switch summaryLength {
+        case .short: limit = 3
+        case .standard: limit = 6
+        case .detailed: limit = 10
+        }
+        let result = sentences.prefix(limit).joined(separator: ". ")
+        return result.isEmpty ? text : result + (result.hasSuffix(".") ? "" : ".")
+    }
+
     private var summaryFallback: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -788,11 +838,52 @@ private struct ArticleReaderView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
-                Text(currentArticle.attributedSummary)
-                    .font(.system(size: 19, design: .serif))
-                    .lineSpacing(8)
-                    .foregroundStyle(Color.primary.opacity(0.88))
-                    .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Kortare version")
+                            .font(.headline)
+                        Spacer()
+                        Picker("Längd", selection: $summaryLength) {
+                            ForEach(SummaryLength.allCases) { length in
+                                Text(length.rawValue).tag(length)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                    Text(condensedSummary)
+                        .font(.system(size: 19, design: .serif))
+                        .lineSpacing(8)
+                        .foregroundStyle(Color.primary.opacity(0.88))
+                        .textSelection(.enabled)
+                    Text("Sammanfattningen bygger på texten som finns tillgänglig i RSS-flödet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if !relatedArticles.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Det här kanske också intresserar dig")
+                            .font(.headline)
+                        ForEach(relatedArticles) { related in
+                            Button {
+                                presentedBrowser = ReaderBrowserDestination(url: related.link)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(related.title)
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .multilineTextAlignment(.leading)
+                                    Text(related.source)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 Button {
                     presentedBrowser = ReaderBrowserDestination(url: currentArticle.link)
                 } label: {
