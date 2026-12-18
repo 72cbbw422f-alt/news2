@@ -827,6 +827,7 @@ private struct ArticleReaderView: View {
                     Label(showSummary ? "Visa webbartikeln" : "Visa RSS-sammanfattning",
                           systemImage: showSummary ? "globe" : "text.alignleft")
                 }
+                .disabled(extractionSucceeded != true)
                 Button { presentedBrowser = ReaderBrowserDestination(url: currentArticle.link) } label: {
                     Label("Öppna i Safari-läsare", systemImage: "safari")
                 }
