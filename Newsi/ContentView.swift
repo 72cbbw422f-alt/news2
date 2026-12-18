@@ -1552,7 +1552,7 @@ private struct SourcesView: View {
                 } label: {
                     Label("Exportera OPML", systemImage: "square.and.arrow.up")
                 }
-                .disabled(store.feeds.isEmpty)
+                .disabled(store.feeds.isEmpty && store.categories.isEmpty)
                 Button { showAdd = true } label: {
                     Label("Lägg till RSS-källa", systemImage: "plus")
                 }
