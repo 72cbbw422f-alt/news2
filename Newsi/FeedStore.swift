@@ -469,6 +469,18 @@ final class FeedStore: ObservableObject {
         var imported = 0
         var duplicates = 0
         var invalid = parsed.invalid
+        var didAddCategories = false
+
+        for importedCategory in parsed.categories {
+            let requestedCategory = importedCategory.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !requestedCategory.isEmpty else { continue }
+            let key = requestedCategory.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            if knownCategories[key] == nil {
+                knownCategories[key] = requestedCategory
+                storedCategories.append(requestedCategory)
+                didAddCategories = true
+            }
+        }
 
         for item in parsed.feeds {
             guard let url = URL(string: item.url),
@@ -505,6 +517,8 @@ final class FeedStore: ObservableObject {
 
         if imported > 0 {
             saveFeeds()
+        }
+        if imported > 0 || didAddCategories {
             saveCategories()
         }
         return OPMLImportResult(imported: imported, duplicates: duplicates, invalid: invalid)
@@ -1074,13 +1088,14 @@ struct OPMLFeed {
 
 final class OPMLParser: NSObject, XMLParserDelegate {
     private var feeds: [OPMLFeed] = []
+    private var categories: [String] = []
     private var folderStack: [String] = []
     private var outlineIsFolder: [Bool] = []
     private var invalid = 0
     private var rootElement = ""
     private var hasOPMLRoot = false
 
-    static func parse(data: Data) throws -> (feeds: [OPMLFeed], invalid: Int) {
+    static func parse(data: Data) throws -> (feeds: [OPMLFeed], categories: [String], invalid: Int) {
         let delegate = OPMLParser()
         let parser = XMLParser(data: data)
         parser.delegate = delegate
@@ -1091,10 +1106,10 @@ final class OPMLParser: NSObject, XMLParserDelegate {
         guard delegate.hasOPMLRoot else {
             throw NSError(domain: "Newsi.OPML", code: 2, userInfo: [NSLocalizedDescriptionKey: "Filen är inte en giltig OPML-export."])
         }
-        guard !delegate.feeds.isEmpty || delegate.invalid > 0 else {
-            throw NSError(domain: "Newsi.OPML", code: 3, userInfo: [NSLocalizedDescriptionKey: "Filen innehåller inga RSS-flöden."])
+        guard !delegate.feeds.isEmpty || !delegate.categories.isEmpty || delegate.invalid > 0 else {
+            throw NSError(domain: "Newsi.OPML", code: 3, userInfo: [NSLocalizedDescriptionKey: "Filen innehåller inga RSS-flöden eller kategorier."])
         }
-        return (delegate.feeds, delegate.invalid)
+        return (delegate.feeds, delegate.categories, delegate.invalid)
     }
 
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
@@ -1130,6 +1145,8 @@ final class OPMLParser: NSObject, XMLParserDelegate {
             let folderName = title.trimmingCharacters(in: .whitespacesAndNewlines)
             if !folderName.isEmpty {
                 folderStack.append(folderName)
+                let categoryPath = folderStack.joined(separator: " / ")
+                if !categories.contains(categoryPath) { categories.append(categoryPath) }
                 outlineIsFolder.append(true)
             } else {
                 outlineIsFolder.append(false)
