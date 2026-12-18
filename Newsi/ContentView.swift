@@ -9,8 +9,9 @@ import WebKit
 /// Counts newly discovered articles from the current timeline anchor onward.
 /// At the top, all new articles remain; the count falls as the reader passes them.
 func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until positionID: String?) -> Int {
-    guard let positionID else { return 0 }
-    if positionID == "newsi-list-top" {
+    // Until the scroll view reports its first anchor, treat the timeline as being
+    // at the top. Returning zero here hides every newly discovered article on launch.
+    if positionID == nil || positionID == "newsi-list-top" {
         return articles.filter { article in
             guard let firstSeenAt = article.firstSeenAt else { return false }
             return firstSeenAt > visitDate
