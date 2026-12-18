@@ -819,7 +819,7 @@ private struct ArticleReaderView: View {
         let text = sourceText
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\\n"))
+        let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { $0.count >= 24 }
         let limit: Int
