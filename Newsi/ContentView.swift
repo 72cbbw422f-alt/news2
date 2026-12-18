@@ -879,6 +879,8 @@ private struct ArticleWebReader: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.navigationDelegate = context.coordinator
+        // Keep the publisher page hidden until a clean reader document is ready.
+        webView.isHidden = true
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.97, green: 0.97, blue: 0.95, alpha: 1)
         webView.scrollView.backgroundColor = webView.backgroundColor
@@ -962,6 +964,18 @@ private struct ArticleWebReader: UIViewRepresentable {
                         }
                     }
                     if (metadataImageURL) break;
+                }
+
+                // Reject anti-bot/access-check pages before scoring their DOM.
+                const pageText = (document.body?.innerText || '').slice(0, 2400).toLowerCase();
+                const pageTitle = (document.title || '').toLowerCase();
+                const interstitialPhrases = [
+                    'verify you are human', 'checking your browser', 'just a moment',
+                    'enable javascript and cookies', 'access denied', 'security check',
+                    'unusual traffic', 'complete the security check', 'are you a robot'
+                ];
+                if (interstitialPhrases.some(phrase => pageTitle.includes(phrase) || pageText.includes(phrase))) {
+                    return { success: false, imageURL: metadataImageURL };
                 }
 
                 const selectors = [
@@ -1121,8 +1135,13 @@ private struct ArticleWebReader: UIViewRepresentable {
                        ["http", "https"].contains(scheme), imageURL.host != nil {
                         self.onImageFound(imageURL)
                     }
-                    if succeeded, let webView {
-                        self.updateTextScale(self.currentTextScale, in: webView)
+                    if let webView {
+                        if succeeded {
+                            self.updateTextScale(self.currentTextScale, in: webView)
+                            webView.isHidden = false
+                        } else {
+                            webView.isHidden = true
+                        }
                     }
                     self.onExtractionResult(succeeded)
                 }
