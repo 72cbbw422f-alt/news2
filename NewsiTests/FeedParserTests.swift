@@ -86,7 +86,7 @@ final class FeedParserTests: XCTestCase {
 
         let ranked = rankRelatedArticles(for: current, among: [bodyOnly, headlineMatch])
 
-        XCTAssertEqual(ranked.map(\\.id), ["headline", "body"])
+        XCTAssertEqual(ranked.map(\.id), ["headline", "body"])
     }
 
     func testRelatedArticleRankingIgnoresStopwordsAndUsesStableTieBreakers() {
@@ -100,14 +100,14 @@ final class FeedParserTests: XCTestCase {
             NewsArticle(
                 id: id, title: "Technology update",
                 summary: "Apple launches och att det.",
-                link: URL(string: "https://example.com/\\(id)")!,
+                link: URL(string: "https://example.com/\(id)")!,
                 source: "Example", publishedAt: date, imageURL: nil
             )
         }
 
         let ranked = rankRelatedArticles(for: current, among: [makeCandidate("z"), makeCandidate("a")])
 
-        XCTAssertEqual(ranked.map(\\.id), ["a", "z"])
+        XCTAssertEqual(ranked.map(\.id), ["a", "z"])
         XCTAssertTrue(rankRelatedArticles(for: current, among: [], limit: 0).isEmpty)
     }
 
