@@ -816,15 +816,38 @@ private struct ArticleReaderView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let sentences = text.components(separatedBy: NSCharacterSet(charactersIn: ".!?").union(.newlines))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+            .filter { $0.count >= 24 }
         let limit: Int
         switch summaryLength {
         case .short: limit = 3
         case .standard: limit = 6
         case .detailed: limit = 10
         }
-        let result = sentences.prefix(limit).joined(separator: ". ")
-        return result.isEmpty ? text : result + (result.hasSuffix(".") ? "" : ".")
+        guard sentences.count > limit else {
+            return sentences.joined(separator: ". ") + (sentences.isEmpty ? "" : ".")
+        }
+
+        // A lightweight extractive shortening: prefer informative sentences with
+        // meaningful terms, while preserving their original reading order.
+        let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this", "was", "were"]
+        let terms = sentences.joined(separator: " ").lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 3 && !stopWords.contains($0) }
+        let frequencies = terms.reduce(into: [String: Int]()) { counts, term in
+            counts[term, default: 0] += 1
+        }
+        let ranked = sentences.enumerated().map { index, sentence -> (Int, Double) in
+            let words = sentence.lowercased()
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { $0.count > 3 && !stopWords.contains($0) }
+            let relevance = words.reduce(0.0) { $0 + Double(frequencies[$1, default: 0]) }
+            let positionBonus = index == 0 ? 2.0 : (index < 3 ? 1.0 : 0.0)
+            let lengthPenalty = sentence.count > 280 ? 0.8 : 0.0
+            return (index, relevance / Double(max(words.count, 1)) + positionBonus - lengthPenalty)
+        }
+        let selected = Set(ranked.sorted { $0.1 > $1.1 }.prefix(limit).map { $0.0 })
+        let result = sentences.enumerated().filter { selected.contains($0.offset) }.map { $0.element }.joined(separator: ". ")
+        return result + (result.hasSuffix(".") ? "" : ".")
     }
 
     private var summaryFallback: some View {
@@ -862,7 +885,7 @@ private struct ArticleReaderView: View {
                         .lineSpacing(8)
                         .foregroundStyle(Color.primary.opacity(0.88))
                         .textSelection(.enabled)
-                    Text("Visar de första meningarna i RSS-texten. Detta är en förkortning, inte en AI-sammanfattning.")
+                    Text("En automatisk textförkortning som väljer ut centrala meningar ur RSS-underlaget. Kontrollera originalet för fullständiga detaljer.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -922,7 +945,7 @@ private struct ArticleReaderView: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { showSummary.toggle() }
                 } label: {
-                    Label(showSummary ? "Visa webbartikeln" : "Visa RSS-sammanfattning",
+                    Label(showSummary ? "Visa webbartikeln" : "Visa kortad version",
                           systemImage: showSummary ? "globe" : "text.alignleft")
                 }
                 .disabled(extractionSucceeded != true)
