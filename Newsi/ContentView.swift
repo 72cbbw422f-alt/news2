@@ -687,11 +687,6 @@ private struct ArticleCard: View, Equatable {
     }
 }
 
-private struct ReaderBrowserDestination: Identifiable {
-    let id = UUID()
-    let url: URL
-}
-
 private struct ReaderPresentation: Identifiable {
     enum Content {
         case browser(URL)
