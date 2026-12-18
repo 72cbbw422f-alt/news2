@@ -692,15 +692,24 @@ private struct ReaderBrowserDestination: Identifiable {
     let url: URL
 }
 
+private struct ReaderPresentation: Identifiable {
+    enum Content {
+        case browser(URL)
+        case relatedArticle(NewsArticle)
+        case relatedList
+    }
+
+    let id = UUID()
+    let content: Content
+}
+
 private struct ArticleReaderView: View {
     @EnvironmentObject private var store: FeedStore
     @Environment(\.dismiss) private var dismiss
     @State private var extractionSucceeded: Bool?
     @State private var extractedArticleText = ""
     @State private var textScale: CGFloat = 1.0
-    @State private var presentedBrowser: ReaderBrowserDestination?
-    @State private var selectedRelatedArticle: NewsArticle?
-    @State private var showRelatedArticles = false
+    @State private var readerPresentation: ReaderPresentation?
     @State private var showSummary = false
     let article: NewsArticle
 
@@ -714,7 +723,7 @@ private struct ArticleReaderView: View {
                 url: currentArticle.link,
                 textScale: textScale,
                 onOpenLink: { url in
-                    presentedBrowser = ReaderBrowserDestination(url: url)
+                    readerPresentation = ReaderPresentation(content: .browser(url))
                 },
                 onExtractionResult: { succeeded in
                     extractionSucceeded = succeeded
@@ -769,40 +778,41 @@ private struct ArticleReaderView: View {
             }
         }
         .onAppear { store.markRead(currentArticle) }
-        .sheet(item: $presentedBrowser) { destination in
-            InAppArticleBrowser(url: destination.url)
-                .ignoresSafeArea()
-                .presentationDetents([.large])
-        }
-        .sheet(item: $selectedRelatedArticle) { related in
-            NavigationStack {
-                ArticleReaderView(article: related)
-                    .environmentObject(store)
-            }
-        }
-        .sheet(isPresented: $showRelatedArticles) {
-            NavigationStack {
-                List(relatedArticles) { related in
-                    NavigationLink {
-                        ArticleReaderView(article: related)
-                            .environmentObject(store)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(related.title)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.primary)
-                            Text(related.source)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 4)
-                    }
+        .sheet(item: $readerPresentation) { presentation in
+            switch presentation.content {
+            case .browser(let url):
+                InAppArticleBrowser(url: url)
+                    .ignoresSafeArea()
+                    .presentationDetents([.large])
+            case .relatedArticle(let related):
+                NavigationStack {
+                    ArticleReaderView(article: related)
+                        .environmentObject(store)
                 }
-                .navigationTitle("Relaterade artiklar")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Klar") { showRelatedArticles = false }
+            case .relatedList:
+                NavigationStack {
+                    List(relatedArticles) { related in
+                        NavigationLink {
+                            ArticleReaderView(article: related)
+                                .environmentObject(store)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(related.title)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                Text(related.source)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .navigationTitle("Relaterade artiklar")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Klar") { readerPresentation = nil }
+                        }
                     }
                 }
             }
@@ -930,7 +940,7 @@ private struct ArticleReaderView: View {
                             .font(.headline)
                         ForEach(relatedArticles) { related in
                             Button {
-                                selectedRelatedArticle = related
+                                readerPresentation = ReaderPresentation(content: .relatedArticle(related))
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(related.title)
@@ -950,7 +960,7 @@ private struct ArticleReaderView: View {
                     }
                 }
                 Button {
-                    presentedBrowser = ReaderBrowserDestination(url: currentArticle.link)
+                    readerPresentation = ReaderPresentation(content: .browser(currentArticle.link))
                 } label: {
                     Label("Öppna originalartikeln", systemImage: "safari")
                         .font(.system(size: 15, weight: .semibold))
@@ -985,12 +995,12 @@ private struct ArticleReaderView: View {
                 }
                 .disabled(extractionSucceeded != true)
                 Button {
-                    showRelatedArticles = true
+                    readerPresentation = ReaderPresentation(content: .relatedList)
                 } label: {
                     Label("Relaterade artiklar", systemImage: "text.page")
                 }
                 .disabled(relatedArticles.isEmpty)
-                Button { presentedBrowser = ReaderBrowserDestination(url: currentArticle.link) } label: {
+                Button { readerPresentation = ReaderPresentation(content: .browser(currentArticle.link)) } label: {
                     Label("Öppna i Safari-läsare", systemImage: "safari")
                 }
             } label: {
