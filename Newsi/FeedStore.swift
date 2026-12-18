@@ -510,6 +510,12 @@ final class FeedStore: ObservableObject {
         return OPMLImportResult(imported: imported, duplicates: duplicates, invalid: invalid)
     }
 
+    /// Exports every subscription and its category hierarchy as standard OPML 2.0.
+    /// OPML has no interoperable enabled/disabled flag, so disabled feeds are included too.
+    func exportOPML() -> Data {
+        OPMLExporter.export(feeds: feeds, categories: categories)
+    }
+
     func hasFeed(urlString: String) -> Bool {
         guard let url = URL(string: urlString) else { return false }
         return hasFeed(url: url)
@@ -1145,5 +1151,97 @@ final class OPMLParser: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, validationErrorOccurred validationError: Error) {
         invalid += 1
+    }
+}
+
+
+private enum OPMLExporter {
+    private struct Node {
+        var name: String
+        var feeds: [NewsFeed] = []
+        var children: [String: Node] = [:]
+
+        init(name: String) { self.name = name }
+
+        mutating func insertCategoryPath(_ path: [String]) {
+            guard let first = path.first else { return }
+            if children[first] == nil { children[first] = Node(name: first) }
+            children[first]?.insertCategoryPath(Array(path.dropFirst()))
+        }
+
+        mutating func insert(_ feed: NewsFeed, at path: [String]) {
+            guard let first = path.first else {
+                feeds.append(feed)
+                return
+            }
+            if children[first] == nil { children[first] = Node(name: first) }
+            children[first]?.insert(feed, at: Array(path.dropFirst()))
+        }
+
+        func outline(indentation: Int) -> [String] {
+            let pad = String(repeating: "  ", count: indentation)
+            var lines = ["\(pad)<outline text=\"\(OPMLExporter.escape(name))\">"]
+            for child in children.values.sorted(by: {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }) {
+                lines.append(contentsOf: child.outline(indentation: indentation + 1))
+            }
+            for feed in feeds.sorted(by: {
+                $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            }) {
+                let title = OPMLExporter.escape(feed.title)
+                let url = OPMLExporter.escape(feed.url.absoluteString)
+                lines.append("\(String(repeating: "  ", count: indentation + 1))<outline text=\"\(title)\" title=\"\(title)\" type=\"rss\" xmlUrl=\"\(url)\" />")
+            }
+            lines.append("\(pad)</outline>")
+            return lines
+        }
+    }
+
+    static func export(feeds: [NewsFeed], categories: [String]) -> Data {
+        var root = Node(name: "")
+        let paths = Set(categories + feeds.map(\.category))
+            .map { $0.split(separator: "/").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+            .filter { !$0.isEmpty }
+        for path in paths { root.insertCategoryPath(path) }
+        for feed in feeds {
+            let path = feed.category.split(separator: "/")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            root.insert(feed, at: path)
+        }
+
+        var lines = [
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<opml version=\"2.0\">",
+            "  <head>",
+            "    <title>Newsi subscriptions</title>",
+            "    <dateCreated>\(ISO8601DateFormatter().string(from: Date()))</dateCreated>",
+            "  </head>",
+            "  <body>"
+        ]
+        for child in root.children.values.sorted(by: {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }) {
+            lines.append(contentsOf: child.outline(indentation: 2))
+        }
+        for feed in root.feeds.sorted(by: {
+            $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }) {
+            let title = escape(feed.title)
+            let url = escape(feed.url.absoluteString)
+            lines.append("    <outline text=\"\(title)\" title=\"\(title)\" type=\"rss\" xmlUrl=\"\(url)\" />")
+        }
+        lines.append(contentsOf: ["  </body>", "</opml>"])
+        return Data((lines.joined(separator: "\n") + "\n").utf8)
+    }
+
+    private static func escape(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
     }
 }
