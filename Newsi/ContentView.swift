@@ -837,7 +837,10 @@ private struct ArticleReaderView: View {
                     .lowercased()
                     .components(separatedBy: CharacterSet.alphanumerics.inverted)
                     .filter { $0.count > 3 && !stopWords.contains($0) })
-                let titleMatches = words.intersection(Set(candidate.title.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted))).count
+                let candidateTitleWords = Set(candidate.title.lowercased()
+                    .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                    .filter { $0.count > 3 && !stopWords.contains($0) })
+                let titleMatches = words.intersection(candidateTitleWords).count
                 let score = words.intersection(candidateWords).count + titleMatches * 2
                 return (candidate, score)
             }
