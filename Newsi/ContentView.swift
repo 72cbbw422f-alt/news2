@@ -27,6 +27,38 @@ func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until p
 }
 
 
+/// Ranks related stories by shared meaningful terms, giving headline matches double weight.
+func rankRelatedArticles(for article: NewsArticle, among candidates: [NewsArticle], limit: Int = 5) -> [NewsArticle] {
+    let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this"]
+    func terms(in text: String) -> Set<String> {
+        Set(text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 3 && !stopWords.contains($0) })
+    }
+
+    let articleTerms = terms(in: article.title + " " + article.plainSummary)
+    guard !articleTerms.isEmpty, limit > 0 else { return [] }
+
+    return candidates
+        .filter { $0.id != article.id }
+        .map { candidate -> (NewsArticle, Int) in
+            let candidateTerms = terms(candidate.title + " " + candidate.plainSummary)
+            let titleMatches = articleTerms.intersection(terms(in: candidate.title)).count
+            // Headline terms are already in candidateTerms; add one extra point for 2x total weight.
+            return (candidate, articleTerms.intersection(candidateTerms).count + titleMatches)
+        }
+        .filter { $0.1 >= 2 }
+        .sorted { lhs, rhs in
+            if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+            if lhs.0.publishedAt != rhs.0.publishedAt {
+                return lhs.0.publishedAt > rhs.0.publishedAt
+            }
+            return lhs.0.id < rhs.0.id
+        }
+        .prefix(limit)
+        .map { $0.0 }
+}
+
 /// Restores a saved list anchor only when it belongs to the currently visible
 /// article collection. A deliberate top sentinel is valid even for an empty list.
 func validatedTimelinePosition(savedPosition: String?, in articles: [NewsArticle]) -> String? {
@@ -824,37 +856,7 @@ private struct ArticleReaderView: View {
     @State private var summaryLength: SummaryLength = .standard
 
     private var relatedArticles: [NewsArticle] {
-        let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this"]
-        let words = Set((currentArticle.title + " " + currentArticle.plainSummary)
-            .lowercased()
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { $0.count > 3 && !stopWords.contains($0) })
-        guard !words.isEmpty else { return [] }
-        return store.articles
-            .filter { $0.id != currentArticle.id }
-            .map { candidate -> (NewsArticle, Int) in
-                let candidateWords = Set((candidate.title + " " + candidate.plainSummary)
-                    .lowercased()
-                    .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                    .filter { $0.count > 3 && !stopWords.contains($0) })
-                let candidateTitleWords = Set(candidate.title.lowercased()
-                    .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                    .filter { $0.count > 3 && !stopWords.contains($0) })
-                let titleMatches = words.intersection(candidateTitleWords).count
-                // Title matches are already included in candidateWords; add one extra point so title terms count twice overall.
-                let score = words.intersection(candidateWords).count + titleMatches
-                return (candidate, score)
-            }
-            .filter { $0.1 >= 2 }
-            .sorted { lhs, rhs in
-                if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
-                if lhs.0.publishedAt != rhs.0.publishedAt {
-                    return lhs.0.publishedAt > rhs.0.publishedAt
-                }
-                return lhs.0.id < rhs.0.id
-            }
-            .prefix(5)
-            .map { $0.0 }
+        rankRelatedArticles(for: currentArticle, among: store.articles)
     }
 
     private var condensedSummary: String {
