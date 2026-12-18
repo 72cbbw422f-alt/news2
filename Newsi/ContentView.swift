@@ -698,6 +698,7 @@ private struct ArticleReaderView: View {
     @State private var extractionSucceeded: Bool?
     @State private var textScale: CGFloat = 1.0
     @State private var presentedBrowser: ReaderBrowserDestination?
+    @State private var selectedRelatedArticle: NewsArticle?
     @State private var showSummary = false
     let article: NewsArticle
 
@@ -767,6 +768,12 @@ private struct ArticleReaderView: View {
             InAppArticleBrowser(url: destination.url)
                 .ignoresSafeArea()
                 .presentationDetents([.large])
+        }
+        .sheet(item: $selectedRelatedArticle) { related in
+            NavigationStack {
+                ArticleReaderView(article: related)
+                    .environmentObject(store)
+            }
         }
     }
 
@@ -840,7 +847,7 @@ private struct ArticleReaderView: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("Kortare version")
+                        Text("Kortad text")
                             .font(.headline)
                         Spacer()
                         Picker("Längd", selection: $summaryLength) {
@@ -855,7 +862,7 @@ private struct ArticleReaderView: View {
                         .lineSpacing(8)
                         .foregroundStyle(Color.primary.opacity(0.88))
                         .textSelection(.enabled)
-                    Text("Sammanfattningen bygger på texten som finns tillgänglig i RSS-flödet.")
+                    Text("Visar de första meningarna i RSS-texten. Detta är en förkortning, inte en AI-sammanfattning.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -865,7 +872,7 @@ private struct ArticleReaderView: View {
                             .font(.headline)
                         ForEach(relatedArticles) { related in
                             Button {
-                                presentedBrowser = ReaderBrowserDestination(url: related.link)
+                                selectedRelatedArticle = related
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(related.title)
