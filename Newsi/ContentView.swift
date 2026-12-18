@@ -42,7 +42,7 @@ func rankRelatedArticles(for article: NewsArticle, among candidates: [NewsArticl
     return candidates
         .filter { $0.id != article.id }
         .map { candidate -> (NewsArticle, Int) in
-            let candidateTerms = terms(candidate.title + " " + candidate.plainSummary)
+            let candidateTerms = terms(in: candidate.title + " " + candidate.plainSummary)
             let titleMatches = articleTerms.intersection(terms(in: candidate.title)).count
             // Headline terms are already in candidateTerms; add one extra point for 2x total weight.
             return (candidate, articleTerms.intersection(candidateTerms).count + titleMatches)
