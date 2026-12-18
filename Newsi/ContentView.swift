@@ -1024,6 +1024,42 @@ private struct ArticleWebReader: UIViewRepresentable {
                         source = candidate;
                     }
                 }
+                // Some publishers expose the complete story in schema.org JSON-LD
+                // even when their visible DOM is abbreviated or wrapped in complex layouts.
+                // Use that structured articleBody as a fallback (or when materially fuller).
+                const collectStructuredArticles = value => {
+                    if (!value) return [];
+                    if (Array.isArray(value)) return value.flatMap(collectStructuredArticles);
+                    if (typeof value !== 'object') return [];
+                    const found = [];
+                    const type = value['@type'];
+                    const types = Array.isArray(type) ? type : [type];
+                    if (types.some(item => ['Article', 'NewsArticle', 'BlogPosting', 'ReportageNewsArticle'].includes(item))
+                        && typeof value.articleBody === 'string') {
+                        found.push(value);
+                    }
+                    if (value['@graph']) found.push(...collectStructuredArticles(value['@graph']));
+                    return found;
+                };
+                let structuredBody = '';
+                for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+                    try {
+                        const parsed = JSON.parse(script.textContent || '');
+                        const article = collectStructuredArticles(parsed)
+                            .sort((a, b) => (b.articleBody || '').length - (a.articleBody || '').length)[0];
+                        if (article?.articleBody && article.articleBody.length > structuredBody.length) {
+                            structuredBody = article.articleBody;
+                        }
+                    } catch (_) {
+                        // Ignore malformed structured metadata and continue with the DOM.
+                    }
+                }
+                const domLength = source ? (source.innerText || '').trim().length : 0;
+                if (structuredBody.trim().length >= 250
+                    && (!source || structuredBody.trim().length > domLength * 1.15)) {
+                    const structuredDocument = new DOMParser().parseFromString(structuredBody, 'text/html');
+                    source = structuredDocument.body;
+                }
                 if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img,source').forEach(image => {
