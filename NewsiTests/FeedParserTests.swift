@@ -1764,6 +1764,52 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(articles?.first?.link.absoluteString, "https://example.com/valid-story")
     }
 
+    @MainActor
+    func testOPMLExportRoundTripsNestedCategoriesAndEscapesXML() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLExport-\\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLExport.\\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+
+        store.createCategory("Teknik / Apple")
+        store.createCategory("Tom kategori")
+        store.addFeed(
+            title: "Mac & iPhone <nytt>",
+            urlString: "https://example.com/feed.xml?one=1&two=2",
+            category: "Teknik / Apple"
+        )
+        store.addFeed(
+            title: "Inaktiverad källa",
+            urlString: "https://disabled.example.com/rss",
+            category: "Teknik / Apple"
+        )
+        if let disabled = store.feeds.first(where: { $0.title == "Inaktiverad källa" }) {
+            store.setFeed(disabled, enabled: false)
+        }
+
+        let exported = store.exportOPML()
+        let xml = try XCTUnwrap(String(data: exported, encoding: .utf8))
+        XCTAssertTrue(xml.contains("<opml version=\"2.0\">"))
+        XCTAssertTrue(xml.contains("Tom kategori"))
+        XCTAssertTrue(xml.contains("Teknik"))
+        XCTAssertTrue(xml.contains("Apple"))
+        XCTAssertTrue(xml.contains("Mac &amp; iPhone &lt;nytt&gt;"))
+        XCTAssertTrue(xml.contains("one=1&amp;two=2"))
+        XCTAssertTrue(xml.contains("Inaktiverad källa"))
+
+        let importedStore = FeedStore(
+            storageDirectory: directory.appendingPathComponent("round-trip", isDirectory: true),
+            defaults: UserDefaults(suiteName: "NewsiOPMLRoundTrip.\\(identifier)")!
+        )
+        let result = try importedStore.importOPML(data: exported)
+        XCTAssertEqual(result.imported, 2)
+        XCTAssertEqual(result.invalid, 0)
+        XCTAssertEqual(importedStore.feeds.first(where: { $0.url.host == "example.com" })?.title, "Mac & iPhone <nytt>")
+        XCTAssertEqual(importedStore.feeds.first(where: { $0.url.host == "example.com" })?.category, "Teknik / Apple")
+        XCTAssertTrue(importedStore.categories.contains("Teknik / Apple"))
+    }
+
     func testOPMLRejectsNonOPMLXML() {
         let xml = """
         <?xml version="1.0" encoding="utf-8"?>
