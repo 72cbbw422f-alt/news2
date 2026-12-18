@@ -1086,7 +1086,7 @@ private struct ArticleWebReader: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard !attemptedExtraction else { return }
+            guard !attemptedExtraction, !hasReportedResult else { return }
             attemptedExtraction = true
             let extractionScript = #"""
             (() => {
@@ -1330,13 +1330,10 @@ private struct ArticleWebReader: UIViewRepresentable {
             """#
             webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
-                    guard let self else { return }
+                    guard let self, !self.hasReportedResult else { return }
                     let payload = result as? [String: Any]
                     let succeeded = (payload?["success"] as? Bool) == true && error == nil
                     self.readerDocumentReady = succeeded
-                    self.loadingTimeout?.cancel()
-                    self.loadingTimeout = nil
-                    self.hasReportedResult = true
                     if succeeded, let articleText = payload?["articleText"] as? String, articleText.count >= 250 {
                         self.onArticleText(articleText)
                     }
@@ -1355,7 +1352,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                             webView.isHidden = true
                         }
                     }
-                    self.onExtractionResult(succeeded)
+                    self.finishExtraction(succeeded)
                 }
             }
         }
