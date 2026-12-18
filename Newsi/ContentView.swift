@@ -1431,6 +1431,10 @@ private struct SourcesView: View {
     @EnvironmentObject private var store: FeedStore
     @State private var showAdd = false
     @State private var showImport = false
+    @State private var showExport = false
+    @State private var exportDocument = OPMLFileDocument(data: Data())
+    @State private var showExportError = false
+    @State private var exportErrorMessage = ""
     @State private var showImportResult = false
     @State private var importMessage = ""
     @State private var showCategoryEditor = false
@@ -1542,6 +1546,13 @@ private struct SourcesView: View {
                 Button { showImport = true } label: {
                     Label("Importera OPML från Reeder", systemImage: "square.and.arrow.down")
                 }
+                Button {
+                    exportDocument = OPMLFileDocument(data: store.exportOPML())
+                    showExport = true
+                } label: {
+                    Label("Exportera OPML", systemImage: "square.and.arrow.up")
+                }
+                .disabled(store.feeds.isEmpty)
                 Button { showAdd = true } label: {
                     Label("Lägg till RSS-källa", systemImage: "plus")
                 }
@@ -1610,9 +1621,38 @@ private struct SourcesView: View {
                 showImportResult = true
             }
         }
+        .fileExporter(
+            isPresented: $showExport,
+            document: exportDocument,
+            contentType: .xml,
+            defaultFilename: "Newsi-prenumerationer"
+        ) { result in
+            if case .failure(let error) = result {
+                exportErrorMessage = "Exporten misslyckades: \\(error.localizedDescription)"
+                showExportError = true
+            }
+        }
+        .alert("OPML-export", isPresented: $showExportError) {
+            Button("OK", role: .cancel) { }
+        } message: { Text(exportErrorMessage) }
         .alert("OPML-import", isPresented: $showImportResult) {
             Button("OK", role: .cancel) { }
         } message: { Text(importMessage) }
+    }
+}
+
+private struct OPMLFileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.xml] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }
 
