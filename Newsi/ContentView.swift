@@ -1102,7 +1102,7 @@ private struct ArticleWebReader: UIViewRepresentable {
         webView.scrollView.backgroundColor = webView.backgroundColor
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
         webView.allowsBackForwardNavigationGestures = true
-        context.coordinator.startLoadingTimeout()
+        context.coordinator.startLoadingTimeout(in: webView)
         webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 25))
         return webView
     }
@@ -1129,11 +1129,16 @@ private struct ArticleWebReader: UIViewRepresentable {
         private var loadingTimeout: DispatchWorkItem?
         private var hasReportedResult = false
 
-        func startLoadingTimeout() {
-            let timeout = DispatchWorkItem { [weak self] in
+        func startLoadingTimeout(in webView: WKWebView) {
+            let timeout = DispatchWorkItem { [weak self, weak webView] in
                 guard let self, !self.hasReportedResult else { return }
                 self.hasReportedResult = true
                 self.readerDocumentReady = false
+                self.loadingTimeout = nil
+                // The RSS fallback is now visible; stop the publisher request so
+                // a timed-out page cannot keep consuming network and WebKit work.
+                webView?.isHidden = true
+                webView?.stopLoading()
                 self.onExtractionResult(false)
             }
             loadingTimeout = timeout
