@@ -65,6 +65,16 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
     }
 
+    func testReaderLinksAllowOnlyAbsoluteHTTPAndHTTPSURLs() {
+        XCTAssertTrue(isAllowedReaderLink(URL(string: "https://example.com/article")!))
+        XCTAssertTrue(isAllowedReaderLink(URL(string: "http://example.com/article")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "javascript:alert(1)")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "data:text/html,hello")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "file:///private/article.html")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "mailto:news@example.com")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "/relative/article")!))
+    }
+
     func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
         let sentences = [
             "och att det som för den",
