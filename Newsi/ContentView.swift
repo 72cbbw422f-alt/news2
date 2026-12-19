@@ -964,16 +964,23 @@ private struct ArticleReaderView: View {
                         }
                         .pickerStyle(.menu)
                     }
-                    Text(condensedSummary)
-                        .font(.system(size: 19, design: .serif))
-                        .lineSpacing(8)
-                        .foregroundStyle(Color.primary.opacity(0.88))
-                        .textSelection(.enabled)
-                    Text(extractedArticleText.count >= 250
-                         ? "Förkortningen bygger på den extraherade artikeltexten."
-                         : "Förkortningen bygger på RSS-texten eftersom hela artikeln inte kunde hämtas.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if condensedSummary.isEmpty {
+                        Text("Det finns ingen artikeltext att visa från RSS-flödet. Öppna originalartikeln för att läsa hela innehållet.")
+                            .font(.system(size: 16))
+                            .lineSpacing(5)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(condensedSummary)
+                            .font(.system(size: 19, design: .serif))
+                            .lineSpacing(8)
+                            .foregroundStyle(Color.primary.opacity(0.88))
+                            .textSelection(.enabled)
+                        Text(extractedArticleText.count >= 250
+                             ? "Förkortningen bygger på den extraherade artikeltexten."
+                             : "Förkortningen bygger på RSS-texten eftersom hela artikeln inte kunde hämtas.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if !relatedArticles.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
