@@ -28,7 +28,14 @@ func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until p
         }.count
     }
 
-    guard let anchorIndex = articles.firstIndex(where: { $0.id == positionID }) else { return 0 }
+    // A stale anchor can briefly survive while a feed/category filter changes.
+    // Treat an unknown anchor as the top rather than hiding every new story.
+    guard let anchorIndex = articles.firstIndex(where: { $0.id == positionID }) else {
+        return articles.filter { article in
+            guard let firstSeenAt = article.firstSeenAt else { return false }
+            return firstSeenAt > visitDate
+        }.count
+    }
     return articles[anchorIndex...].reduce(into: 0) { count, article in
         if let firstSeenAt = article.firstSeenAt, firstSeenAt > visitDate {
             count += 1
