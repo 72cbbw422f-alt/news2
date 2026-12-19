@@ -71,7 +71,8 @@ final class FeedParserTests: XCTestCase {
             "och att det som för den",
             "och att det som för den",
             "Regional council approved transport plans today.",
-            "Regional council approved housing plans today."
+            "Regional council approved housing plans today.",
+            "Regional council approved budget plans today."
         ]
 
         XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 1), [3])
