@@ -1151,13 +1151,21 @@ private struct ArticleWebReader: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard navigationAction.navigationType == .linkActivated,
-                  let destination = navigationAction.request.url,
-                  let scheme = destination.scheme?.lowercased(),
-                  ["http", "https"].contains(scheme) else {
+            guard navigationAction.navigationType == .linkActivated else {
                 decisionHandler(.allow)
                 return
             }
+
+            // Publisher markup is untrusted. Never let tapped links execute script,
+            // open data/file URLs, or navigate to unsupported custom schemes.
+            guard let destination = navigationAction.request.url,
+                  let scheme = destination.scheme?.lowercased(),
+                  ["http", "https"].contains(scheme),
+                  destination.host != nil else {
+                decisionHandler(.cancel)
+                return
+            }
+
             decisionHandler(.cancel)
             onOpenLink(destination)
         }
