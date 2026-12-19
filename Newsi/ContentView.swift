@@ -96,6 +96,33 @@ func selectSummarySentenceIndices(_ sentences: [String], limit: Int) -> [Int] {
     }.prefix(limit).map { $0.0 }.sorted()
 }
 
+/// Produces a readable extractive summary without dropping short but valid feed text.
+func condensedSummaryText(from sourceText: String, limit: Int) -> String {
+    let text = sourceText
+        .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return "" }
+
+    let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\\n"))
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { $0.count >= 24 }
+
+    // Very short feeds and headlines may not contain a sentence long enough
+    // for ranking. Keep their original text rather than showing an empty reader.
+    guard !sentences.isEmpty else { return text }
+    let safeLimit = max(1, limit)
+    guard sentences.count > safeLimit else {
+        return sentences.joined(separator: ". ") + "."
+    }
+
+    let selected = Set(selectSummarySentenceIndices(sentences, limit: safeLimit))
+    let result = sentences.enumerated()
+        .filter { selected.contains($0.offset) }
+        .map { $0.element }
+        .joined(separator: ". ")
+    return result + (result.hasSuffix(".") ? "" : ".")
+}
+
 /// Restores a saved list anchor only when it belongs to the currently visible
 /// article collection. A deliberate top sentinel is valid even for an empty list.
 func validatedTimelinePosition(savedPosition: String?, in articles: [NewsArticle]) -> String? {
@@ -898,27 +925,13 @@ private struct ArticleReaderView: View {
 
     private var condensedSummary: String {
         let sourceText = extractedArticleText.count >= 250 ? extractedArticleText : currentArticle.plainSummary
-        let text = sourceText
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { $0.count >= 24 }
         let limit: Int
         switch summaryLength {
         case .short: limit = 3
         case .standard: limit = 6
         case .detailed: limit = 10
         }
-        guard sentences.count > limit else {
-            return sentences.joined(separator: ". ") + (sentences.isEmpty ? "" : ".")
-        }
-
-        // A lightweight extractive shortening: prefer informative sentences with
-        // meaningful terms, while preserving their original reading order.
-        let selected = Set(selectSummarySentenceIndices(sentences, limit: limit))
-        let result = sentences.enumerated().filter { selected.contains($0.offset) }.map { $0.element }.joined(separator: ". ")
-        return result + (result.hasSuffix(".") ? "" : ".")
+        return condensedSummaryText(from: sourceText, limit: limit)
     }
 
     private var summaryFallback: some View {
