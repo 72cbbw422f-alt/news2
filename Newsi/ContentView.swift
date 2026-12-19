@@ -6,6 +6,16 @@ import SafariServices
 import WebKit
 
 
+/// Accepts only absolute HTTP(S) links with a host in the in-app reader.
+func isAllowedReaderLink(_ url: URL) -> Bool {
+    guard let scheme = url.scheme?.lowercased(),
+          ["http", "https"].contains(scheme),
+          url.host != nil else {
+        return false
+    }
+    return true
+}
+
 /// Counts newly discovered articles from the current timeline anchor onward.
 /// At the top, all new articles remain; the count falls as the reader passes them.
 func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until positionID: String?) -> Int {
@@ -1159,9 +1169,7 @@ private struct ArticleWebReader: UIViewRepresentable {
             // Publisher markup is untrusted. Never let tapped links execute script,
             // open data/file URLs, or navigate to unsupported custom schemes.
             guard let destination = navigationAction.request.url,
-                  let scheme = destination.scheme?.lowercased(),
-                  ["http", "https"].contains(scheme),
-                  destination.host != nil else {
+                  isAllowedReaderLink(destination) else {
                 decisionHandler(.cancel)
                 return
             }
