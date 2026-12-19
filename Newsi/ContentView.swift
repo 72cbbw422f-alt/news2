@@ -6,18 +6,36 @@ import SafariServices
 import WebKit
 
 
+/// Accepts only absolute HTTP(S) links with a host in the in-app reader.
+func isAllowedReaderLink(_ url: URL) -> Bool {
+    guard let scheme = url.scheme?.lowercased(),
+          ["http", "https"].contains(scheme),
+          url.host != nil else {
+        return false
+    }
+    return true
+}
+
 /// Counts newly discovered articles from the current timeline anchor onward.
 /// At the top, all new articles remain; the count falls as the reader passes them.
 func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until positionID: String?) -> Int {
-    guard let positionID else { return 0 }
-    if positionID == "newsi-list-top" {
+    // Until the scroll view reports its first anchor, treat the timeline as being
+    // at the top. Returning zero here hides every newly discovered article on launch.
+    if positionID == nil || positionID == "newsi-list-top" {
         return articles.filter { article in
             guard let firstSeenAt = article.firstSeenAt else { return false }
             return firstSeenAt > visitDate
         }.count
     }
 
-    guard let anchorIndex = articles.firstIndex(where: { $0.id == positionID }) else { return 0 }
+    // A stale anchor can briefly survive while a feed/category filter changes.
+    // Treat an unknown anchor as the top rather than hiding every new story.
+    guard let anchorIndex = articles.firstIndex(where: { $0.id == positionID }) else {
+        return articles.filter { article in
+            guard let firstSeenAt = article.firstSeenAt else { return false }
+            return firstSeenAt > visitDate
+        }.count
+    }
     return articles[anchorIndex...].reduce(into: 0) { count, article in
         if let firstSeenAt = article.firstSeenAt, firstSeenAt > visitDate {
             count += 1
@@ -25,6 +43,92 @@ func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until p
     }
 }
 
+
+/// Ranks related stories by shared meaningful terms, giving headline matches double weight.
+func rankRelatedArticles(for article: NewsArticle, among candidates: [NewsArticle], limit: Int = 5) -> [NewsArticle] {
+    let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this"]
+    func terms(in text: String) -> Set<String> {
+        Set(text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 3 && !stopWords.contains($0) })
+    }
+
+    let articleTerms = terms(in: article.title + " " + article.plainSummary)
+    guard !articleTerms.isEmpty, limit > 0 else { return [] }
+
+    return candidates
+        .filter { $0.id != article.id }
+        .map { candidate -> (NewsArticle, Int) in
+            let candidateTerms = terms(in: candidate.title + " " + candidate.plainSummary)
+            let titleMatches = articleTerms.intersection(terms(in: candidate.title)).count
+            // Headline terms are already in candidateTerms; add one extra point for 2x total weight.
+            return (candidate, articleTerms.intersection(candidateTerms).count + titleMatches)
+        }
+        .filter { $0.1 >= 2 }
+        .sorted { lhs, rhs in
+            if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+            if lhs.0.publishedAt != rhs.0.publishedAt {
+                return lhs.0.publishedAt > rhs.0.publishedAt
+            }
+            return lhs.0.id < rhs.0.id
+        }
+        .prefix(limit)
+        .map { $0.0 }
+}
+
+
+/// Selects the most informative sentences while keeping ties deterministic.
+/// Returned indices are sorted into their original reading order.
+func selectSummarySentenceIndices(_ sentences: [String], limit: Int) -> [Int] {
+    guard limit > 0, !sentences.isEmpty else { return [] }
+    let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this", "was", "were"]
+    let terms = sentences.joined(separator: " ").lowercased()
+        .components(separatedBy: CharacterSet.alphanumerics.inverted)
+        .filter { $0.count > 3 && !stopWords.contains($0) }
+    let frequencies = terms.reduce(into: [String: Int]()) { counts, term in
+        counts[term, default: 0] += 1
+    }
+    let ranked = sentences.enumerated().map { index, sentence -> (Int, Double) in
+        let words = sentence.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 3 && !stopWords.contains($0) }
+        let relevance = words.reduce(0.0) { $0 + Double(frequencies[$1, default: 0]) }
+        let positionBonus = index == 0 ? 2.0 : (index < 3 ? 1.0 : 0.0)
+        let lengthPenalty = sentence.count > 280 ? 0.8 : 0.0
+        return (index, relevance / Double(max(words.count, 1)) + positionBonus - lengthPenalty)
+    }
+    return ranked.sorted { lhs, rhs in
+        if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+        return lhs.0 < rhs.0
+    }.prefix(limit).map { $0.0 }.sorted()
+}
+
+/// Produces a readable extractive summary without dropping short but valid feed text.
+func condensedSummaryText(from sourceText: String, limit: Int) -> String {
+    let text = sourceText
+        .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return "" }
+
+    let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { $0.count >= 24 }
+
+    // Very short feeds and headlines may not contain a sentence long enough
+    // for ranking. Keep their original text rather than showing an empty reader.
+    guard !sentences.isEmpty else { return text }
+    let safeLimit = max(1, limit)
+    guard sentences.count > safeLimit else {
+        return sentences.joined(separator: ". ") + "."
+    }
+
+    let selected = Set(selectSummarySentenceIndices(sentences, limit: safeLimit))
+    let result = sentences.enumerated()
+        .filter { selected.contains($0.offset) }
+        .map { $0.element }
+        .joined(separator: ". ")
+    return result + (result.hasSuffix(".") ? "" : ".")
+}
 
 /// Restores a saved list anchor only when it belongs to the currently visible
 /// article collection. A deliberate top sentinel is valid even for an empty list.
@@ -686,17 +790,24 @@ private struct ArticleCard: View, Equatable {
     }
 }
 
-private struct ReaderBrowserDestination: Identifiable {
+private struct ReaderPresentation: Identifiable {
+    enum Content {
+        case browser(URL)
+        case relatedArticle(NewsArticle)
+        case relatedList
+    }
+
     let id = UUID()
-    let url: URL
+    let content: Content
 }
 
 private struct ArticleReaderView: View {
     @EnvironmentObject private var store: FeedStore
     @Environment(\.dismiss) private var dismiss
     @State private var extractionSucceeded: Bool?
+    @State private var extractedArticleText = ""
     @State private var textScale: CGFloat = 1.0
-    @State private var presentedBrowser: ReaderBrowserDestination?
+    @State private var readerPresentation: ReaderPresentation?
     @State private var showSummary = false
     let article: NewsArticle
 
@@ -710,7 +821,7 @@ private struct ArticleReaderView: View {
                 url: currentArticle.link,
                 textScale: textScale,
                 onOpenLink: { url in
-                    presentedBrowser = ReaderBrowserDestination(url: url)
+                    readerPresentation = ReaderPresentation(content: .browser(url))
                 },
                 onExtractionResult: { succeeded in
                     extractionSucceeded = succeeded
@@ -720,6 +831,9 @@ private struct ArticleReaderView: View {
                 },
                 onImageFound: { imageURL in
                     store.setImageURL(imageURL, for: article.id)
+                },
+                onArticleText: { text in
+                    extractedArticleText = text
                 }
             )
             .background(Color(red: 0.97, green: 0.97, blue: 0.95))
@@ -762,11 +876,69 @@ private struct ArticleReaderView: View {
             }
         }
         .onAppear { store.markRead(currentArticle) }
-        .sheet(item: $presentedBrowser) { destination in
-            InAppArticleBrowser(url: destination.url)
-                .ignoresSafeArea()
-                .presentationDetents([.large])
+        .sheet(item: $readerPresentation) { presentation in
+            switch presentation.content {
+            case .browser(let url):
+                InAppArticleBrowser(url: url)
+                    .ignoresSafeArea()
+                    .presentationDetents([.large])
+            case .relatedArticle(let related):
+                NavigationStack {
+                    ArticleReaderView(article: related)
+                        .environmentObject(store)
+                }
+            case .relatedList:
+                NavigationStack {
+                    List(relatedArticles) { related in
+                        NavigationLink {
+                            ArticleReaderView(article: related)
+                                .environmentObject(store)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(related.title)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                Text(related.source)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .navigationTitle("Relaterade artiklar")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Klar") { readerPresentation = nil }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    private enum SummaryLength: String, CaseIterable, Identifiable {
+        case short = "Kort"
+        case standard = "Normal"
+        case detailed = "Detaljerad"
+        var id: String { rawValue }
+    }
+
+    @State private var summaryLength: SummaryLength = .standard
+
+    private var relatedArticles: [NewsArticle] {
+        rankRelatedArticles(for: currentArticle, among: store.articles)
+    }
+
+    private var condensedSummary: String {
+        let sourceText = extractedArticleText.count >= 250 ? extractedArticleText : currentArticle.plainSummary
+        let limit: Int
+        switch summaryLength {
+        case .short: limit = 3
+        case .standard: limit = 6
+        case .detailed: limit = 10
+        }
+        return condensedSummaryText(from: sourceText, limit: limit)
     }
 
     private var summaryFallback: some View {
@@ -787,13 +959,63 @@ private struct ArticleReaderView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
-                Text(currentArticle.attributedSummary)
-                    .font(.system(size: 19, design: .serif))
-                    .lineSpacing(8)
-                    .foregroundStyle(Color.primary.opacity(0.88))
-                    .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Kortad text")
+                            .font(.headline)
+                        Spacer()
+                        Picker("Längd", selection: $summaryLength) {
+                            ForEach(SummaryLength.allCases) { length in
+                                Text(length.rawValue).tag(length)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                    if condensedSummary.isEmpty {
+                        Text("Det finns ingen artikeltext att visa från RSS-flödet. Öppna originalartikeln för att läsa hela innehållet.")
+                            .font(.system(size: 16))
+                            .lineSpacing(5)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(condensedSummary)
+                            .font(.system(size: 19, design: .serif))
+                            .lineSpacing(8)
+                            .foregroundStyle(Color.primary.opacity(0.88))
+                            .textSelection(.enabled)
+                        Text(extractedArticleText.count >= 250
+                             ? "Förkortningen bygger på den extraherade artikeltexten."
+                             : "Förkortningen bygger på RSS-texten eftersom hela artikeln inte kunde hämtas.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if !relatedArticles.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Det här kanske också intresserar dig")
+                            .font(.headline)
+                        ForEach(relatedArticles) { related in
+                            Button {
+                                readerPresentation = ReaderPresentation(content: .relatedArticle(related))
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(related.title)
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .multilineTextAlignment(.leading)
+                                    Text(related.source)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 Button {
-                    presentedBrowser = ReaderBrowserDestination(url: currentArticle.link)
+                    readerPresentation = ReaderPresentation(content: .browser(currentArticle.link))
                 } label: {
                     Label("Öppna originalartikeln", systemImage: "safari")
                         .font(.system(size: 15, weight: .semibold))
@@ -823,10 +1045,17 @@ private struct ArticleReaderView: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { showSummary.toggle() }
                 } label: {
-                    Label(showSummary ? "Visa webbartikeln" : "Visa RSS-sammanfattning",
+                    Label(showSummary ? "Visa webbartikeln" : "Visa kortad version",
                           systemImage: showSummary ? "globe" : "text.alignleft")
                 }
-                Button { presentedBrowser = ReaderBrowserDestination(url: currentArticle.link) } label: {
+                .disabled(extractionSucceeded != true)
+                Button {
+                    readerPresentation = ReaderPresentation(content: .relatedList)
+                } label: {
+                    Label("Relaterade artiklar", systemImage: "text.page")
+                }
+                .disabled(relatedArticles.isEmpty)
+                Button { readerPresentation = ReaderPresentation(content: .browser(currentArticle.link)) } label: {
                     Label("Öppna i Safari-läsare", systemImage: "safari")
                 }
             } label: {
@@ -870,19 +1099,24 @@ private struct ArticleWebReader: UIViewRepresentable {
     let onOpenLink: (URL) -> Void
     let onExtractionResult: (Bool) -> Void
     let onImageFound: (URL) -> Void
+    let onArticleText: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult, onImageFound: onImageFound)
+        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult,
+                    onImageFound: onImageFound, onArticleText: onArticleText)
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.navigationDelegate = context.coordinator
+        // Keep the publisher page hidden until a clean reader document is ready.
+        webView.isHidden = true
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.97, green: 0.97, blue: 0.95, alpha: 1)
         webView.scrollView.backgroundColor = webView.backgroundColor
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
         webView.allowsBackForwardNavigationGestures = true
+        context.coordinator.startLoadingTimeout(in: webView)
         webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 25))
         return webView
     }
@@ -891,12 +1125,54 @@ private struct ArticleWebReader: UIViewRepresentable {
         context.coordinator.updateTextScale(textScale, in: webView)
     }
 
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        // A reader can be dismissed while WebKit is still loading or extracting.
+        // Stop the work and invalidate callbacks before SwiftUI releases the view.
+        coordinator.cancelLoading()
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate {
         private let onOpenLink: (URL) -> Void
         private let onExtractionResult: (Bool) -> Void
         private let onImageFound: (URL) -> Void
+        private let onArticleText: (String) -> Void
         private var attemptedExtraction = false
         private var readerDocumentReady = false
+        private var loadingTimeout: DispatchWorkItem?
+        private var hasReportedResult = false
+
+        func startLoadingTimeout(in webView: WKWebView) {
+            let timeout = DispatchWorkItem { [weak self, weak webView] in
+                guard let self, !self.hasReportedResult else { return }
+                self.hasReportedResult = true
+                self.readerDocumentReady = false
+                self.loadingTimeout = nil
+                // The RSS fallback is now visible; stop the publisher request so
+                // a timed-out page cannot keep consuming network and WebKit work.
+                webView?.isHidden = true
+                webView?.stopLoading()
+                self.onExtractionResult(false)
+            }
+            loadingTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: timeout)
+        }
+
+        private func finishExtraction(_ succeeded: Bool) {
+            guard !hasReportedResult else { return }
+            hasReportedResult = true
+            loadingTimeout?.cancel()
+            loadingTimeout = nil
+            onExtractionResult(succeeded)
+        }
+
+        func cancelLoading() {
+            hasReportedResult = true
+            loadingTimeout?.cancel()
+            loadingTimeout = nil
+        }
+
         private var currentTextScale: CGFloat = 1.0
         private var appliedTextScale: CGFloat?
 
@@ -908,27 +1184,34 @@ private struct ArticleWebReader: UIViewRepresentable {
         }
 
         init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void,
-             onImageFound: @escaping (URL) -> Void) {
+             onImageFound: @escaping (URL) -> Void, onArticleText: @escaping (String) -> Void) {
             self.onOpenLink = onOpenLink
             self.onExtractionResult = onExtractionResult
             self.onImageFound = onImageFound
+            self.onArticleText = onArticleText
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard navigationAction.navigationType == .linkActivated,
-                  let destination = navigationAction.request.url,
-                  let scheme = destination.scheme?.lowercased(),
-                  ["http", "https"].contains(scheme) else {
+            guard navigationAction.navigationType == .linkActivated else {
                 decisionHandler(.allow)
                 return
             }
+
+            // Publisher markup is untrusted. Never let tapped links execute script,
+            // open data/file URLs, or navigate to unsupported custom schemes.
+            guard let destination = navigationAction.request.url,
+                  isAllowedReaderLink(destination) else {
+                decisionHandler(.cancel)
+                return
+            }
+
             decisionHandler(.cancel)
             onOpenLink(destination)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard !attemptedExtraction else { return }
+            guard !attemptedExtraction, !hasReportedResult else { return }
             attemptedExtraction = true
             let extractionScript = #"""
             (() => {
@@ -961,6 +1244,18 @@ private struct ArticleWebReader: UIViewRepresentable {
                         }
                     }
                     if (metadataImageURL) break;
+                }
+
+                // Reject anti-bot/access-check pages before scoring their DOM.
+                const pageText = (document.body?.innerText || '').slice(0, 2400).toLowerCase();
+                const pageTitle = (document.title || '').toLowerCase();
+                const interstitialPhrases = [
+                    'verify you are human', 'checking your browser', 'just a moment',
+                    'enable javascript and cookies', 'access denied', 'security check',
+                    'unusual traffic', 'complete the security check', 'are you a robot'
+                ];
+                if (interstitialPhrases.some(phrase => pageTitle.includes(phrase) || pageText.includes(phrase))) {
+                    return { success: false, imageURL: metadataImageURL };
                 }
 
                 const selectors = [
@@ -1008,6 +1303,56 @@ private struct ArticleWebReader: UIViewRepresentable {
                         source = candidate;
                     }
                 }
+                // Some publishers expose the complete story in schema.org JSON-LD
+                // even when their visible DOM is abbreviated or wrapped in complex layouts.
+                // Use that structured articleBody as a fallback (or when materially fuller).
+                const collectStructuredArticles = value => {
+                    if (!value) return [];
+                    if (Array.isArray(value)) return value.flatMap(collectStructuredArticles);
+                    if (typeof value !== 'object') return [];
+                    const found = [];
+                    const type = value['@type'];
+                    const types = Array.isArray(type) ? type : [type];
+                    if (types.some(item => ['Article', 'NewsArticle', 'BlogPosting', 'ReportageNewsArticle'].includes(item))
+                        && typeof value.articleBody === 'string') {
+                        found.push(value);
+                    }
+                    if (value['@graph']) found.push(...collectStructuredArticles(value['@graph']));
+                    return found;
+                };
+                let structuredBody = '';
+                for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+                    try {
+                        const parsed = JSON.parse(script.textContent || '');
+                        const article = collectStructuredArticles(parsed)
+                            .sort((a, b) => (b.articleBody || '').length - (a.articleBody || '').length)[0];
+                        if (article?.articleBody && article.articleBody.length > structuredBody.length) {
+                            structuredBody = article.articleBody;
+                        }
+                    } catch (_) {
+                        // Ignore malformed structured metadata and continue with the DOM.
+                    }
+                }
+                const domLength = source ? (source.innerText || '').trim().length : 0;
+                if (structuredBody.trim().length >= 250
+                    && (!source || structuredBody.trim().length > domLength * 1.15)) {
+                    const looksLikeHTML = /<\/?[a-z][\s\S]*?>/i.test(structuredBody);
+                    if (looksLikeHTML) {
+                        const structuredDocument = new DOMParser().parseFromString(structuredBody, 'text/html');
+                        source = structuredDocument.body;
+                    } else {
+                        // schema.org articleBody is commonly plain text. Preserve its
+                        // paragraph breaks instead of letting HTML whitespace collapse them.
+                        const structuredDocument = document.implementation.createHTMLDocument('');
+                        const paragraphs = structuredBody.trim().split(/\n\s*\n|\r\n\s*\r\n/).filter(Boolean);
+                        for (const paragraphText of paragraphs) {
+                            const paragraph = structuredDocument.createElement('p');
+                            paragraph.textContent = paragraphText.trim();
+                            structuredDocument.body.appendChild(paragraph);
+                        }
+                        source = structuredDocument.body;
+                    }
+                }
                 if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img,source').forEach(image => {
@@ -1029,7 +1374,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                             .map(candidate => candidate.trim())
                             .filter(Boolean)
                             .map(candidate => {
-                                const parts = candidate.split(/\\s+/);
+                                const parts = candidate.split(/\s+/);
                                 try {
                                     const resolved = new URL(parts[0], document.location.href);
                                     if (!['http:', 'https:'].includes(resolved.protocol)) return null;
@@ -1070,6 +1415,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                     });
                 });
                 if ((content.innerText || '').trim().length < 250) return { success: false, imageURL: metadataImageURL };
+                const extractedText = (content.innerText || '').trim();
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
                 const date = document.querySelector('time')?.getAttribute('datetime') || '';
@@ -1104,15 +1450,18 @@ private struct ArticleWebReader: UIViewRepresentable {
                 articleBody.innerHTML = content.innerHTML;
                 body.appendChild(articleBody);
                 document.documentElement.replaceChildren(head, body);
-                return { success: true, imageURL: metadataImageURL };
+                return { success: true, imageURL: metadataImageURL, articleText: extractedText };
             })();
             """#
             webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
-                    guard let self else { return }
+                    guard let self, !self.hasReportedResult else { return }
                     let payload = result as? [String: Any]
                     let succeeded = (payload?["success"] as? Bool) == true && error == nil
                     self.readerDocumentReady = succeeded
+                    if succeeded, let articleText = payload?["articleText"] as? String, articleText.count >= 250 {
+                        self.onArticleText(articleText)
+                    }
                     // Publisher artwork is useful even when article extraction falls back.
                     if error == nil, let rawImage = payload?["imageURL"] as? String,
                        let imageURL = URL(string: rawImage),
@@ -1120,20 +1469,25 @@ private struct ArticleWebReader: UIViewRepresentable {
                        ["http", "https"].contains(scheme), imageURL.host != nil {
                         self.onImageFound(imageURL)
                     }
-                    if succeeded, let webView {
-                        self.updateTextScale(self.currentTextScale, in: webView)
+                    if let webView {
+                        if succeeded {
+                            self.updateTextScale(self.currentTextScale, in: webView)
+                            webView.isHidden = false
+                        } else {
+                            webView.isHidden = true
+                        }
                     }
-                    self.onExtractionResult(succeeded)
+                    self.finishExtraction(succeeded)
                 }
             }
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            onExtractionResult(false)
+            finishExtraction(false)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            onExtractionResult(false)
+            finishExtraction(false)
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -1141,7 +1495,7 @@ private struct ArticleWebReader: UIViewRepresentable {
             // Treat this like an extraction failure so the reader does not remain
             // stuck on a blank web view; ArticleReaderView will show its RSS fallback.
             readerDocumentReady = false
-            onExtractionResult(false)
+            finishExtraction(false)
         }
     }
 }

@@ -56,13 +56,103 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "old-after"), 0)
     }
 
-    func testNewArticleCountReturnsZeroForMissingOrStaleAnchor() {
+    func testNewArticleCountTreatsMissingOrStaleAnchorAsTimelineTop() {
         let visitDate = Date(timeIntervalSince1970: 1_000)
-        let article = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
-        let articles = [article]
+        let newArticle = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
+        let oldArticle = makeArticle(id: "old", firstSeenAt: Date(timeIntervalSince1970: 900))
+        let articles = [newArticle, oldArticle]
 
-        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 0)
-        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 1)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 1)
+    }
+
+    func testReaderLinksAllowOnlyAbsoluteHTTPAndHTTPSURLs() {
+        XCTAssertTrue(isAllowedReaderLink(URL(string: "https://example.com/article")!))
+        XCTAssertTrue(isAllowedReaderLink(URL(string: "http://example.com/article")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "javascript:alert(1)")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "data:text/html,hello")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "file:///private/article.html")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "mailto:news@example.com")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "/relative/article")!))
+    }
+
+    func testCondensedSummaryPreservesShortFeedText() {
+        XCTAssertEqual(
+            condensedSummaryText(from: "Kort notis om vädret.", limit: 3),
+            "Kort notis om vädret."
+        )
+        XCTAssertEqual(
+            condensedSummaryText(from: "   ", limit: 3),
+            ""
+        )
+    }
+
+    func testCondensedSummaryNormalizesWhitespaceAndKeepsReadableSentences() {
+        let source = "Första meningen innehåller tillräckligt med text.\n\nAndra meningen innehåller också tillräckligt med text."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            "Första meningen innehåller tillräckligt med text. Andra meningen innehåller också tillräckligt med text."
+        )
+    }
+
+    func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
+        let sentences = [
+            "och att det som för den",
+            "och att det som för den",
+            "och att det som för den",
+            "Regional council approved transport plans today.",
+            "Regional council approved housing plans today.",
+            "Regional council approved budget plans today."
+        ]
+
+        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 1), [3])
+        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 2), [3, 4])
+    }
+
+    func testRelatedArticleRankingGivesHeadlineMatchesDoubleWeight() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        let current = NewsArticle(
+            id: "current", title: "Apple launches new iPhone",
+            summary: "A report about the latest device.", link: URL(string: "https://example.com/current")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+        let bodyOnly = NewsArticle(
+            id: "body", title: "Technology update",
+            summary: "Apple launches an important product today.",
+            link: URL(string: "https://example.com/body")!, source: "Example",
+            publishedAt: date, imageURL: nil
+        )
+        let headlineMatch = NewsArticle(
+            id: "headline", title: "Apple launches device",
+            summary: "A separate report.", link: URL(string: "https://example.com/headline")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+
+        let ranked = rankRelatedArticles(for: current, among: [bodyOnly, headlineMatch])
+
+        XCTAssertEqual(ranked.map(\.id), ["headline", "body"])
+    }
+
+    func testRelatedArticleRankingIgnoresStopwordsAndUsesStableTieBreakers() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        let current = NewsArticle(
+            id: "current", title: "Apple launches device",
+            summary: "A useful technology report.", link: URL(string: "https://example.com/current")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+        let makeCandidate: (String) -> NewsArticle = { id in
+            NewsArticle(
+                id: id, title: "Technology update",
+                summary: "Apple launches och att det.",
+                link: URL(string: "https://example.com/\(id)")!,
+                source: "Example", publishedAt: date, imageURL: nil
+            )
+        }
+
+        let ranked = rankRelatedArticles(for: current, among: [makeCandidate("z"), makeCandidate("a")])
+
+        XCTAssertEqual(ranked.map(\.id), ["a", "z"])
+        XCTAssertTrue(rankRelatedArticles(for: current, among: [], limit: 0).isEmpty)
     }
 
     private func makeArticle(id: String, firstSeenAt: Date?) -> NewsArticle {
