@@ -103,7 +103,7 @@ func condensedSummaryText(from sourceText: String, limit: Int) -> String {
         .trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return "" }
 
-    let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\\n"))
+    let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         .filter { $0.count >= 24 }
 
