@@ -67,13 +67,15 @@ final class FeedParserTests: XCTestCase {
 
     func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
         let sentences = [
-            "The council approved a major transport project.",
-            "The council approved a major housing project.",
-            "A completely unrelated sentence about gardening."
+            "och att det som för den",
+            "och att det som för den",
+            "och att det som för den",
+            "Regional council approved transport plans today.",
+            "Regional council approved housing plans today."
         ]
 
-        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 1), [0])
-        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 2), [0, 1])
+        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 1), [3])
+        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 2), [3, 4])
     }
 
     func testRelatedArticleRankingGivesHeadlineMatchesDoubleWeight() {
