@@ -87,7 +87,7 @@ final class FeedParserTests: XCTestCase {
     }
 
     func testCondensedSummaryNormalizesWhitespaceAndKeepsReadableSentences() {
-        let source = "Första meningen innehåller tillräckligt med text.\\n\\nAndra meningen innehåller också tillräckligt med text."
+        let source = "Första meningen innehåller tillräckligt med text.\n\nAndra meningen innehåller också tillräckligt med text."
         XCTAssertEqual(
             condensedSummaryText(from: source, limit: 3),
             "Första meningen innehåller tillräckligt med text. Andra meningen innehåller också tillräckligt med text."
