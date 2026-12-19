@@ -83,7 +83,7 @@ func selectSummarySentenceIndices(_ sentences: [String], limit: Int) -> [Int] {
     return ranked.sorted { lhs, rhs in
         if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
         return lhs.0 < rhs.0
-    }.prefix(limit).map(\\.0).sorted()
+    }.prefix(limit).map { $0.0 }.sorted()
 }
 
 /// Restores a saved list anchor only when it belongs to the currently visible
