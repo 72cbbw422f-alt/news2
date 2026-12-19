@@ -1367,7 +1367,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                             .map(candidate => candidate.trim())
                             .filter(Boolean)
                             .map(candidate => {
-                                const parts = candidate.split(/\\s+/);
+                                const parts = candidate.split(/\s+/);
                                 try {
                                     const resolved = new URL(parts[0], document.location.href);
                                     if (!['http:', 'https:'].includes(resolved.protocol)) return null;
