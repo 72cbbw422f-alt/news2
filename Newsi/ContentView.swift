@@ -59,6 +59,33 @@ func rankRelatedArticles(for article: NewsArticle, among candidates: [NewsArticl
         .map { $0.0 }
 }
 
+
+/// Selects the most informative sentences while keeping ties deterministic.
+/// Returned indices are sorted into their original reading order.
+func selectSummarySentenceIndices(_ sentences: [String], limit: Int) -> [Int] {
+    guard limit > 0, !sentences.isEmpty else { return [] }
+    let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this", "was", "were"]
+    let terms = sentences.joined(separator: " ").lowercased()
+        .components(separatedBy: CharacterSet.alphanumerics.inverted)
+        .filter { $0.count > 3 && !stopWords.contains($0) }
+    let frequencies = terms.reduce(into: [String: Int]()) { counts, term in
+        counts[term, default: 0] += 1
+    }
+    let ranked = sentences.enumerated().map { index, sentence -> (Int, Double) in
+        let words = sentence.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 3 && !stopWords.contains($0) }
+        let relevance = words.reduce(0.0) { $0 + Double(frequencies[$1, default: 0]) }
+        let positionBonus = index == 0 ? 2.0 : (index < 3 ? 1.0 : 0.0)
+        let lengthPenalty = sentence.count > 280 ? 0.8 : 0.0
+        return (index, relevance / Double(max(words.count, 1)) + positionBonus - lengthPenalty)
+    }
+    return ranked.sorted { lhs, rhs in
+        if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+        return lhs.0 < rhs.0
+    }.prefix(limit).map(\\.0).sorted()
+}
+
 /// Restores a saved list anchor only when it belongs to the currently visible
 /// article collection. A deliberate top sentinel is valid even for an empty list.
 func validatedTimelinePosition(savedPosition: String?, in articles: [NewsArticle]) -> String? {
@@ -879,23 +906,7 @@ private struct ArticleReaderView: View {
 
         // A lightweight extractive shortening: prefer informative sentences with
         // meaningful terms, while preserving their original reading order.
-        let stopWords: Set<String> = ["och", "att", "det", "som", "för", "med", "den", "till", "har", "är", "en", "ett", "på", "av", "om", "i", "the", "and", "for", "with", "from", "that", "this", "was", "were"]
-        let terms = sentences.joined(separator: " ").lowercased()
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { $0.count > 3 && !stopWords.contains($0) }
-        let frequencies = terms.reduce(into: [String: Int]()) { counts, term in
-            counts[term, default: 0] += 1
-        }
-        let ranked = sentences.enumerated().map { index, sentence -> (Int, Double) in
-            let words = sentence.lowercased()
-                .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { $0.count > 3 && !stopWords.contains($0) }
-            let relevance = words.reduce(0.0) { $0 + Double(frequencies[$1, default: 0]) }
-            let positionBonus = index == 0 ? 2.0 : (index < 3 ? 1.0 : 0.0)
-            let lengthPenalty = sentence.count > 280 ? 0.8 : 0.0
-            return (index, relevance / Double(max(words.count, 1)) + positionBonus - lengthPenalty)
-        }
-        let selected = Set(ranked.sorted { $0.1 > $1.1 }.prefix(limit).map { $0.0 })
+        let selected = Set(selectSummarySentenceIndices(sentences, limit: limit))
         let result = sentences.enumerated().filter { selected.contains($0.offset) }.map { $0.element }.joined(separator: ". ")
         return result + (result.hasSuffix(".") ? "" : ".")
     }
