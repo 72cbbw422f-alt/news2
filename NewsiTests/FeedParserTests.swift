@@ -75,6 +75,25 @@ final class FeedParserTests: XCTestCase {
         XCTAssertFalse(isAllowedReaderLink(URL(string: "/relative/article")!))
     }
 
+    func testCondensedSummaryPreservesShortFeedText() {
+        XCTAssertEqual(
+            condensedSummaryText(from: "Kort notis om vädret.", limit: 3),
+            "Kort notis om vädret."
+        )
+        XCTAssertEqual(
+            condensedSummaryText(from: "   ", limit: 3),
+            ""
+        )
+    }
+
+    func testCondensedSummaryNormalizesWhitespaceAndKeepsReadableSentences() {
+        let source = "Första meningen innehåller tillräckligt med text.\\n\\nAndra meningen innehåller också tillräckligt med text."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            "Första meningen innehåller tillräckligt med text. Andra meningen innehåller också tillräckligt med text."
+        )
+    }
+
     func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
         let sentences = [
             "och att det som för den",
