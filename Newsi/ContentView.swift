@@ -1077,6 +1077,14 @@ private struct ArticleWebReader: UIViewRepresentable {
         context.coordinator.updateTextScale(textScale, in: webView)
     }
 
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        // A reader can be dismissed while WebKit is still loading or extracting.
+        // Stop the work and invalidate callbacks before SwiftUI releases the view.
+        coordinator.cancelLoading()
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate {
         private let onOpenLink: (URL) -> Void
         private let onExtractionResult: (Bool) -> Void
@@ -1105,6 +1113,13 @@ private struct ArticleWebReader: UIViewRepresentable {
             loadingTimeout = nil
             onExtractionResult(succeeded)
         }
+
+        func cancelLoading() {
+            hasReportedResult = true
+            loadingTimeout?.cancel()
+            loadingTimeout = nil
+        }
+
         private var currentTextScale: CGFloat = 1.0
         private var appliedTextScale: CGFloat?
 
