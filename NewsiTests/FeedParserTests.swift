@@ -56,13 +56,14 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "old-after"), 0)
     }
 
-    func testNewArticleCountReturnsZeroForMissingOrStaleAnchor() {
+    func testNewArticleCountTreatsMissingOrStaleAnchorAsTimelineTop() {
         let visitDate = Date(timeIntervalSince1970: 1_000)
-        let article = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
-        let articles = [article]
+        let newArticle = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
+        let oldArticle = makeArticle(id: "old", firstSeenAt: Date(timeIntervalSince1970: 900))
+        let articles = [newArticle, oldArticle]
 
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 1)
-        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 1)
     }
 
     func testReaderLinksAllowOnlyAbsoluteHTTPAndHTTPSURLs() {
