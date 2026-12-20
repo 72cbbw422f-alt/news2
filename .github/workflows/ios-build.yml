@@ -52,6 +52,27 @@ jobs:
           echo "Unable to install the iOS Simulator runtime after three attempts."
           exit 1
 
+      - name: Validate embedded article-reader JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          source = Path("Newsi/ContentView.swift").read_text(encoding="utf-8")
+          opening = 'let extractionScript = #"""'
+          closing = '"""#'
+          if opening not in source:
+              raise SystemExit("Could not locate the embedded article extraction script.")
+          script_start = source.index(opening) + len(opening)
+          script_end = source.index(closing, script_start)
+          script = source[script_start:script_end].strip()
+          output = Path(os.environ["RUNNER_TEMP"]) / "newsi-article-extraction.js"
+          output.write_text(script, encoding="utf-8")
+          PY
+          node --check "$RUNNER_TEMP/newsi-article-extraction.js"
+
       - name: Run unit tests
         run: |
           set -euo pipefail
