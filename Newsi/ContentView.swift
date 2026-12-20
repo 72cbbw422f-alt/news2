@@ -136,11 +136,11 @@ func condensedSummaryText(from sourceText: String, limit: Int) -> String {
             if let previous, let following, previous.isNumber, following.isNumber {
                 continue
             }
-            let token = current.dropLast()
+            let token = String(current.dropLast()
                 .split(whereSeparator: { $0.isWhitespace })
-                .last?
+                .last ?? "")
                 .trimmingCharacters(in: .punctuationCharacters.union(.symbols))
-                .lowercased() ?? ""
+                .lowercased()
             // Keep common titles, abbreviations, and single-letter initials attached.
             if abbreviations.contains(token) || token.count == 1 {
                 continue
