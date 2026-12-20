@@ -1309,7 +1309,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                 const collectStructuredArticles = root => {
                     const found = [];
                     const visited = new WeakSet();
-                    const articleTypes = new Set(['Article', 'NewsArticle', 'BlogPosting', 'ReportageNewsArticle']);
+                    const isArticleType = type => type === 'BlogPosting' || type.endsWith('Article');
                     const visit = (value, depth = 0) => {
                         if (!value || typeof value !== 'object' || depth > 12 || visited.has(value)) return;
                         visited.add(value);
@@ -1321,7 +1321,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                         const types = rawTypes
                             .filter(type => typeof type === 'string')
                             .map(type => type.split(/[\/#]/).pop());
-                        if (types.some(type => articleTypes.has(type)) && typeof value.articleBody === 'string') {
+                        if (types.some(isArticleType) && typeof value.articleBody === 'string') {
                             found.push(value);
                         }
                         // JSON-LD publishers nest Article nodes in @graph, mainEntity,
