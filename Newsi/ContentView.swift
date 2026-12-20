@@ -1276,7 +1276,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                 }
 
                 const removeUnwantedContent = clone => {
-                    clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,object,embed,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                    clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,option,iframe,object,embed,base,link,meta[http-equiv],[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
                     return clone;
                 };
 
@@ -1435,7 +1435,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                     image.removeAttribute('data-original');
                     if (image.tagName.toLowerCase() === 'img') image.removeAttribute('loading');
                 });
-                content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,iframe,object,embed,[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,option,iframe,object,embed,base,link,meta[http-equiv],[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
                 // Publisher HTML is untrusted. Keep article markup, but strip executable
                 // attributes and dangerous URL schemes before inserting it into the reader.
                 content.querySelectorAll('*').forEach(node => {
