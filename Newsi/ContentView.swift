@@ -1442,7 +1442,7 @@ private struct ArticleWebReader: UIViewRepresentable {
                     [...node.attributes].forEach(attribute => {
                         const name = attribute.name.toLowerCase();
                         const value = attribute.value.trim();
-                        if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
+                        if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction' || name === 'style') {
                             node.removeAttribute(attribute.name);
                         } else if (['href', 'src', 'xlink:href'].includes(name)) {
                             const scheme = value.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
