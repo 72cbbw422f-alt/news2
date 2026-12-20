@@ -114,13 +114,42 @@ func condensedSummaryText(from sourceText: String, limit: Int) -> String {
     // selected sentence with a full stop.
     var sentences: [String] = []
     var current = ""
-    for character in text {
+    let characters = Array(text)
+    let abbreviations: Set<String> = [
+        "dr", "prof", "mr", "mrs", "ms", "e.g", "i.e", "etc", "t.ex", "bl.a",
+        "ca", "kl", "nr", "fig", "st", "m.fl", "s.k"
+    ]
+    for index in characters.indices {
+        let character = characters[index]
         current.append(character)
-        if ".!?".contains(character) {
-            let sentence = current.trimmingCharacters(in: .whitespacesAndNewlines)
-            if sentence.count >= 24 { sentences.append(sentence) }
-            current = ""
+        guard ".!?".contains(character) else { continue }
+
+        let next = characters.index(after: index)
+        let hasSentenceBoundary = next == characters.endIndex
+            || characters[next].isWhitespace
+        guard hasSentenceBoundary else { continue }
+
+        if character == "." {
+            let previous = index > characters.startIndex ? characters[characters.index(before: index)] : nil
+            let following = next < characters.endIndex ? characters[next] : nil
+            // A dot between digits is a decimal separator, not a sentence ending.
+            if let previous, let following, previous.isNumber, following.isNumber {
+                continue
+            }
+            let token = current.dropLast()
+                .split(whereSeparator: { $0.isWhitespace })
+                .last?
+                .trimmingCharacters(in: .punctuationCharacters.union(.symbols))
+                .lowercased() ?? ""
+            // Keep common titles, abbreviations, and single-letter initials attached.
+            if abbreviations.contains(token) || token.count == 1 {
+                continue
+            }
         }
+
+        let sentence = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if sentence.count >= 24 { sentences.append(sentence) }
+        current = ""
     }
     let remainder = current.trimmingCharacters(in: .whitespacesAndNewlines)
     if remainder.count >= 24 { sentences.append(remainder) }
