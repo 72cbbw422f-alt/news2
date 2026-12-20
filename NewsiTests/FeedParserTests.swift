@@ -111,6 +111,14 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testCondensedSummaryDoesNotSplitAbbreviationsOrDecimalNumbers() {
+        let source = "Dr. Andersson presented the report about local transport. The budget increased by 3.14 percent this year. Residents welcomed the decision after a long debate."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            source
+        )
+    }
+
     func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
         let sentences = [
             "och att det som för den",
