@@ -1336,7 +1336,9 @@ private struct ArticleWebReader: UIViewRepresentable {
                     return found;
                 };
                 let structuredBody = '';
-                for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+                for (const script of document.querySelectorAll('script[type]')) {
+                    const scriptType = (script.getAttribute('type') || '').split(';', 1)[0].trim().toLowerCase();
+                    if (scriptType !== 'application/ld+json') continue;
                     try {
                         const parsed = JSON.parse(script.textContent || '');
                         const article = collectStructuredArticles(parsed)
