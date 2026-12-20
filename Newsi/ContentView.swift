@@ -141,6 +141,7 @@ func condensedSummaryText(from sourceText: String, limit: Int) -> String {
                 .last ?? "")
                 .trimmingCharacters(in: .punctuationCharacters.union(.symbols))
                 .lowercased()
+                .replacingOccurrences(of: ".", with: "")
             // Keep common titles, abbreviations, and single-letter initials attached.
             if abbreviations.contains(token) || token.count == 1 {
                 continue
