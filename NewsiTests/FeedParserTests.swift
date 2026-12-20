@@ -103,6 +103,14 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testCondensedSummaryKeepsPunctuationWhenSelectingFewerSentences() {
+        let source = "Council members asked why the proposal changed? Council leaders gave a detailed explanation! Sunny weather is expected across the region tomorrow."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 2),
+            "Council members asked why the proposal changed? Council leaders gave a detailed explanation!"
+        )
+    }
+
     func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
         let sentences = [
             "och att det som för den",
