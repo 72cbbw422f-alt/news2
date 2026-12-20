@@ -1321,7 +1321,10 @@ private struct ArticleWebReader: UIViewRepresentable {
                         visited.add(value);
                         visitedCount += 1;
                         if (Array.isArray(value)) {
-                            value.forEach(item => visit(item, depth + 1));
+                            for (const item of value) {
+                                if (visitedCount >= maxVisitedNodes) break;
+                                visit(item, depth + 1);
+                            }
                             return;
                         }
                         const rawTypes = Array.isArray(value['@type']) ? value['@type'] : [value['@type']];
@@ -1334,7 +1337,10 @@ private struct ArticleWebReader: UIViewRepresentable {
                         // JSON-LD publishers nest Article nodes in @graph, mainEntity,
                         // mainEntityOfPage, @included, and occasionally custom wrappers.
                         // Walk object-valued properties rather than relying on @graph alone.
-                        Object.values(value).forEach(child => visit(child, depth + 1));
+                        for (const key of Object.keys(value)) {
+                            if (visitedCount >= maxVisitedNodes) break;
+                            visit(value[key], depth + 1);
+                        }
                     };
                     visit(root);
                     return found;
