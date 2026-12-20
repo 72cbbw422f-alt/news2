@@ -1346,13 +1346,22 @@ private struct ArticleWebReader: UIViewRepresentable {
                     return found;
                 };
                 let structuredBody = '';
+                let inspectedJSONLDScripts = 0;
+                let inspectedJSONLDCharacters = 0;
+                const maxJSONLDScripts = 20;
+                const maxJSONLDCharacters = 4_000_000;
                 for (const script of document.querySelectorAll('script[type]')) {
+                    if (inspectedJSONLDScripts >= maxJSONLDScripts
+                        || inspectedJSONLDCharacters >= maxJSONLDCharacters) break;
                     const scriptType = (script.getAttribute('type') || '').split(';', 1)[0].trim().toLowerCase();
                     if (scriptType !== 'application/ld+json') continue;
+                    const jsonText = script.textContent || '';
+                    // Bound aggregate work as well as each individual publisher metadata block.
+                    if (jsonText.length > 2_000_000) continue;
+                    if (inspectedJSONLDCharacters + jsonText.length > maxJSONLDCharacters) break;
+                    inspectedJSONLDScripts += 1;
+                    inspectedJSONLDCharacters += jsonText.length;
                     try {
-                        const jsonText = script.textContent || '';
-                        // Avoid spending excessive time parsing unusually large publisher metadata.
-                        if (jsonText.length > 2_000_000) continue;
                         const parsed = JSON.parse(jsonText);
                         const article = collectStructuredArticles(parsed)
                             .sort((a, b) => (b.articleBody || '').length - (a.articleBody || '').length)[0];
