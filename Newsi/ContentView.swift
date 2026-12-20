@@ -1306,18 +1306,30 @@ private struct ArticleWebReader: UIViewRepresentable {
                 // Some publishers expose the complete story in schema.org JSON-LD
                 // even when their visible DOM is abbreviated or wrapped in complex layouts.
                 // Use that structured articleBody as a fallback (or when materially fuller).
-                const collectStructuredArticles = value => {
-                    if (!value) return [];
-                    if (Array.isArray(value)) return value.flatMap(collectStructuredArticles);
-                    if (typeof value !== 'object') return [];
+                const collectStructuredArticles = root => {
                     const found = [];
-                    const type = value['@type'];
-                    const types = Array.isArray(type) ? type : [type];
-                    if (types.some(item => ['Article', 'NewsArticle', 'BlogPosting', 'ReportageNewsArticle'].includes(item))
-                        && typeof value.articleBody === 'string') {
-                        found.push(value);
-                    }
-                    if (value['@graph']) found.push(...collectStructuredArticles(value['@graph']));
+                    const visited = new WeakSet();
+                    const articleTypes = new Set(['Article', 'NewsArticle', 'BlogPosting', 'ReportageNewsArticle']);
+                    const visit = (value, depth = 0) => {
+                        if (!value || typeof value !== 'object' || depth > 12 || visited.has(value)) return;
+                        visited.add(value);
+                        if (Array.isArray(value)) {
+                            value.forEach(item => visit(item, depth + 1));
+                            return;
+                        }
+                        const rawTypes = Array.isArray(value['@type']) ? value['@type'] : [value['@type']];
+                        const types = rawTypes
+                            .filter(type => typeof type === 'string')
+                            .map(type => type.split(/[\/#]/).pop());
+                        if (types.some(type => articleTypes.has(type)) && typeof value.articleBody === 'string') {
+                            found.push(value);
+                        }
+                        // JSON-LD publishers nest Article nodes in @graph, mainEntity,
+                        // mainEntityOfPage, @included, and occasionally custom wrappers.
+                        // Walk object-valued properties rather than relying on @graph alone.
+                        Object.values(value).forEach(child => visit(child, depth + 1));
+                    };
+                    visit(root);
                     return found;
                 };
                 let structuredBody = '';
