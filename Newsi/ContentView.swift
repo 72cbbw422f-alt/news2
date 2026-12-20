@@ -1309,13 +1309,17 @@ private struct ArticleWebReader: UIViewRepresentable {
                 const collectStructuredArticles = root => {
                     const found = [];
                     const visited = new WeakSet();
+                    let visitedCount = 0;
+                    const maxVisitedNodes = 5000;
                     const articleTypes = new Set([
                         'BlogPosting', 'LiveBlogPosting', 'DiscussionForumPosting', 'SocialMediaPosting'
                     ]);
                     const isArticleType = type => articleTypes.has(type) || type.endsWith('Article');
                     const visit = (value, depth = 0) => {
-                        if (!value || typeof value !== 'object' || depth > 12 || visited.has(value)) return;
+                        if (!value || typeof value !== 'object' || depth > 12
+                            || visited.has(value) || visitedCount >= maxVisitedNodes) return;
                         visited.add(value);
+                        visitedCount += 1;
                         if (Array.isArray(value)) {
                             value.forEach(item => visit(item, depth + 1));
                             return;
@@ -1340,7 +1344,10 @@ private struct ArticleWebReader: UIViewRepresentable {
                     const scriptType = (script.getAttribute('type') || '').split(';', 1)[0].trim().toLowerCase();
                     if (scriptType !== 'application/ld+json') continue;
                     try {
-                        const parsed = JSON.parse(script.textContent || '');
+                        const jsonText = script.textContent || '';
+                        // Avoid spending excessive time parsing unusually large publisher metadata.
+                        if (jsonText.length > 2_000_000) continue;
+                        const parsed = JSON.parse(jsonText);
                         const article = collectStructuredArticles(parsed)
                             .sort((a, b) => (b.articleBody || '').length - (a.articleBody || '').length)[0];
                         if (article?.articleBody && article.articleBody.length > structuredBody.length) {
