@@ -1431,9 +1431,9 @@ private struct ArticleWebReader: UIViewRepresentable {
                 const charset = document.createElement('meta');
                 charset.charset = 'utf-8';
                 head.appendChild(charset);
-                const pageTitle = document.createElement('title');
-                pageTitle.textContent = title;
-                head.appendChild(pageTitle);
+                const readerTitleElement = document.createElement('title');
+                readerTitleElement.textContent = title;
+                head.appendChild(readerTitleElement);
                 const style = document.createElement('style');
                 style.textContent = styles;
                 head.appendChild(style);
