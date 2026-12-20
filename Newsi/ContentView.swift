@@ -1309,7 +1309,10 @@ private struct ArticleWebReader: UIViewRepresentable {
                 const collectStructuredArticles = root => {
                     const found = [];
                     const visited = new WeakSet();
-                    const isArticleType = type => type === 'BlogPosting' || type.endsWith('Article');
+                    const articleTypes = new Set([
+                        'BlogPosting', 'LiveBlogPosting', 'DiscussionForumPosting', 'SocialMediaPosting'
+                    ]);
+                    const isArticleType = type => articleTypes.has(type) || type.endsWith('Article');
                     const visit = (value, depth = 0) => {
                         if (!value || typeof value !== 'object' || depth > 12 || visited.has(value)) return;
                         visited.add(value);
