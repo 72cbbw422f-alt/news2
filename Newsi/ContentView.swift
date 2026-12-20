@@ -110,24 +110,34 @@ func condensedSummaryText(from sourceText: String, limit: Int) -> String {
         .trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return "" }
 
-    let sentences = text.components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
-        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { $0.count >= 24 }
+    // Keep original sentence-ending punctuation instead of rebuilding every
+    // selected sentence with a full stop.
+    var sentences: [String] = []
+    var current = ""
+    for character in text {
+        current.append(character)
+        if ".!?".contains(character) {
+            let sentence = current.trimmingCharacters(in: .whitespacesAndNewlines)
+            if sentence.count >= 24 { sentences.append(sentence) }
+            current = ""
+        }
+    }
+    let remainder = current.trimmingCharacters(in: .whitespacesAndNewlines)
+    if remainder.count >= 24 { sentences.append(remainder) }
 
     // Very short feeds and headlines may not contain a sentence long enough
     // for ranking. Keep their original text rather than showing an empty reader.
     guard !sentences.isEmpty else { return text }
     let safeLimit = max(1, limit)
     guard sentences.count > safeLimit else {
-        return sentences.joined(separator: ". ") + "."
+        return sentences.joined(separator: " ")
     }
 
     let selected = Set(selectSummarySentenceIndices(sentences, limit: safeLimit))
-    let result = sentences.enumerated()
+    return sentences.enumerated()
         .filter { selected.contains($0.offset) }
         .map { $0.element }
-        .joined(separator: ". ")
-    return result + (result.hasSuffix(".") ? "" : ".")
+        .joined(separator: " ")
 }
 
 /// Restores a saved list anchor only when it belongs to the currently visible
