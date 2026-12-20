@@ -119,6 +119,14 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testCondensedSummaryDoesNotSplitDottedAbbreviations() {
+        let source = "The report includes e.g. local transport and housing. The figures are i.e. estimates rather than final results. The Swedish text also uses t.ex. and bl.a. in formal reports."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            source
+        )
+    }
+
     func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
         let sentences = [
             "och att det som för den",
