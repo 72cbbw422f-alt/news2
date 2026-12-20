@@ -116,8 +116,8 @@ func condensedSummaryText(from sourceText: String, limit: Int) -> String {
     var current = ""
     let characters = Array(text)
     let abbreviations: Set<String> = [
-        "dr", "prof", "mr", "mrs", "ms", "e.g", "i.e", "etc", "t.ex", "bl.a",
-        "ca", "kl", "nr", "fig", "st", "m.fl", "s.k"
+        "dr", "prof", "mr", "mrs", "ms", "eg", "ie", "etc", "tex", "bla",
+        "ca", "kl", "nr", "fig", "st", "mfl", "sk"
     ]
     for index in characters.indices {
         let character = characters[index]
