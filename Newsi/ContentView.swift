@@ -155,16 +155,18 @@ func condensedSummaryText(from sourceText: String, limit: Int) -> String {
     let remainder = current.trimmingCharacters(in: .whitespacesAndNewlines)
     if remainder.count >= 24 { sentences.append(remainder) }
 
-    // Very short feeds and headlines may not contain a sentence long enough
-    // for ranking. Preserve short text, but still cap long unpunctuated feeds so
-    // the Short / Normal / Detailed control has a useful effect.
+    // A feed may provide a long text block without sentence punctuation.
+    // In that case the parser treats the entire block as one remainder, so
+    // apply a word cap explicitly rather than returning the full article.
     let safeLimit = max(1, limit)
-    guard !sentences.isEmpty else {
+    if !text.contains(where: { ".!?".contains($0) }) {
         let words = text.split(whereSeparator: \.isWhitespace)
         let wordLimit = safeLimit * 18
         guard words.count > wordLimit else { return text }
         return words.prefix(wordLimit).joined(separator: " ") + "…"
     }
+    // Preserve short feeds and headlines instead of showing an empty reader.
+    guard !sentences.isEmpty else { return text }
     guard sentences.count > safeLimit else {
         return sentences.joined(separator: " ")
     }
