@@ -1578,11 +1578,14 @@ private struct ArticleWebReader: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            // iOS may terminate WebKit's content process under memory pressure.
-            // Treat this like an extraction failure so the reader does not remain
-            // stuck on a blank web view; ArticleReaderView will show its RSS fallback.
+            // WebKit can terminate after the reader was already displayed, for example
+            // under memory pressure. Hide the now-empty view and switch to RSS fallback
+            // even though the initial extraction result was previously reported.
             readerDocumentReady = false
-            finishExtraction(false)
+            webView.isHidden = true
+            loadingTimeout?.cancel()
+            loadingTimeout = nil
+            onExtractionResult(false)
         }
     }
 }
