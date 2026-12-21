@@ -87,6 +87,21 @@ final class FeedParserTests: XCTestCase {
         )
     }
 
+    func testCondensedSummaryBoundsLongUnpunctuatedFeedText() {
+        let source = Array(
+            repeating: "kommunen presenterade nya planer för kollektivtrafiken i regionen",
+            count: 20
+        ).joined(separator: " ")
+        let words = source.split(whereSeparator: \.isWhitespace)
+
+        let shortExpected = words.prefix(18).joined(separator: " ") + "…"
+        let standardExpected = words.prefix(36).joined(separator: " ") + "…"
+
+        XCTAssertEqual(condensedSummaryText(from: source, limit: 1), shortExpected)
+        XCTAssertEqual(condensedSummaryText(from: source, limit: 2), standardExpected)
+        XCTAssertEqual(condensedSummaryText(from: source, limit: 20), source)
+    }
+
     func testCondensedSummaryNormalizesWhitespaceAndKeepsReadableSentences() {
         let source = "Första meningen innehåller tillräckligt med text.\n\nAndra meningen innehåller också tillräckligt med text."
         XCTAssertEqual(
