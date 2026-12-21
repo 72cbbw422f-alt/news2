@@ -1190,6 +1190,7 @@ private struct ArticleWebReader: UIViewRepresentable {
         private var readerDocumentReady = false
         private var loadingTimeout: DispatchWorkItem?
         private var hasReportedResult = false
+        private var isCancelled = false
 
         func startLoadingTimeout(in webView: WKWebView) {
             let timeout = DispatchWorkItem { [weak self, weak webView] in
@@ -1216,6 +1217,7 @@ private struct ArticleWebReader: UIViewRepresentable {
         }
 
         func cancelLoading() {
+            isCancelled = true
             hasReportedResult = true
             loadingTimeout?.cancel()
             loadingTimeout = nil
@@ -1578,6 +1580,8 @@ private struct ArticleWebReader: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            // Ignore late delegate callbacks after SwiftUI has dismissed the reader.
+            guard !isCancelled else { return }
             // WebKit can terminate after the reader was already displayed, for example
             // under memory pressure. Hide the now-empty view and switch to RSS fallback
             // even though the initial extraction result was previously reported.
