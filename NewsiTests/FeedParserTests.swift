@@ -2399,19 +2399,19 @@ final class FeedParserTests: XCTestCase {
     func testOPMLExportRemovesXMLForbiddenControlCharacters() throws {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("NewsiOPMLInvalidXMLCharacter-\\(identifier)", isDirectory: true)
-        let defaults = UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacter.\\(identifier)")!
+            .appendingPathComponent("NewsiOPMLInvalidXMLCharacter-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacter.\(identifier)")!
         let store = FeedStore(storageDirectory: directory, defaults: defaults)
         store.addFeed(
-            title: "News\\u{0001} source",
+            title: "News\u{0001} source",
             urlString: "https://example.com/feed.xml",
-            category: "Tech\\u{0002}nology"
+            category: "Tech\u{0002}nology"
         )
 
         let exported = store.exportOPML()
         let imported = FeedStore(
             storageDirectory: directory.appendingPathComponent("round-trip", isDirectory: true),
-            defaults: UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacterRoundTrip.\\(identifier)")!
+            defaults: UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacterRoundTrip.\(identifier)")!
         )
         let result = try imported.importOPML(data: exported)
 
