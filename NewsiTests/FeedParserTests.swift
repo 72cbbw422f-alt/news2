@@ -2417,7 +2417,9 @@ final class FeedParserTests: XCTestCase {
 
         XCTAssertEqual(result.imported, 1)
         XCTAssertEqual(result.invalid, 0)
-        XCTAssertEqual(imported.feeds.first?.title, "News source")
+        let exportedFeed = try XCTUnwrap(imported.feeds.first { $0.url.absoluteString == "https://example.com/feed.xml" })
+        XCTAssertEqual(exportedFeed.title, "News source")
+        XCTAssertEqual(exportedFeed.category, "Technology")
         XCTAssertTrue(imported.categories.contains("Technology"))
     }
 
