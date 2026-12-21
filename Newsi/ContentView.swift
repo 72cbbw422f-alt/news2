@@ -2069,7 +2069,7 @@ private struct SourcesView: View {
             defaultFilename: "Newsi-prenumerationer"
         ) { result in
             if case .failure(let error) = result {
-                exportErrorMessage = "Exporten misslyckades: \\(error.localizedDescription)"
+                exportErrorMessage = "Exporten misslyckades: \(error.localizedDescription)"
                 showExportError = true
             }
         }
