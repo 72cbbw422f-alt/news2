@@ -2394,4 +2394,32 @@ final class FeedParserTests: XCTestCase {
         XCTAssertFalse(store.isRefreshing)
     }
 
+
+    @MainActor
+    func testOPMLExportRemovesXMLForbiddenControlCharacters() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLInvalidXMLCharacter-\\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacter.\\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        store.addFeed(
+            title: "News\\u{0001} source",
+            urlString: "https://example.com/feed.xml",
+            category: "Tech\\u{0002}nology"
+        )
+
+        let exported = store.exportOPML()
+        let imported = FeedStore(
+            storageDirectory: directory.appendingPathComponent("round-trip", isDirectory: true),
+            defaults: UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacterRoundTrip.\\(identifier)")!
+        )
+        let result = try imported.importOPML(data: exported)
+
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.invalid, 0)
+        XCTAssertEqual(imported.feeds.first?.title, "News source")
+        XCTAssertTrue(imported.categories.contains("Technology"))
+    }
+
+
 }
