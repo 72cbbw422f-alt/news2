@@ -61,7 +61,7 @@ jobs:
           import os
 
           source = Path("Newsi/ContentView.swift").read_text(encoding="utf-8")
-          opening = 'let extractionScript = #"""'
+          opening = 'static let source = #"""'
           closing = '"""#'
           if opening not in source:
               raise SystemExit("Could not locate the embedded article extraction script.")
