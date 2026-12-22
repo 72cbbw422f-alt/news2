@@ -1,4 +1,5 @@
 import XCTest
+import WebKit
 @testable import Newsi
 
 private actor FeedRefreshCallCounter {
@@ -2424,4 +2425,86 @@ final class FeedParserTests: XCTestCase {
     }
 
 
+}
+
+
+@MainActor
+private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelegate {
+    private let webView = WKWebView(frame: .zero)
+    private var continuation: CheckedContinuation<[String: Any], Error>?
+
+    override init() {
+        super.init()
+        webView.navigationDelegate = self
+    }
+
+    func evaluate(html: String) async throws -> [String: Any] {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            webView.loadHTMLString(html, baseURL: URL(string: "https://publisher.example/article"))
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.evaluateJavaScript(ArticleExtractionScript.source) { [weak self] result, error in
+            guard let self, let continuation = self.continuation else { return }
+            self.continuation = nil
+            if let error {
+                continuation.resume(throwing: error)
+            } else {
+                continuation.resume(returning: result as? [String: Any] ?? [:])
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let pending = continuation
+        continuation = nil
+        pending?.resume(throwing: error)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let pending = continuation
+        continuation = nil
+        pending?.resume(throwing: error)
+    }
+}
+
+@MainActor
+final class ArticleExtractionFixtureTests: XCTestCase {
+    func testProductionExtractorHandlesDOMJSONLDAndSecurityInterstitialFixtures() async throws {
+        let runner = ArticleExtractionFixtureRunner()
+        let paragraphs = Array(repeating: "<p>Kommunen presenterade i dag nya planer för kollektivtrafiken. Förslaget innehåller fler avgångar, bättre anslutningar och en långsiktig satsning på resenärer i hela regionen.</p>", count: 3).joined()
+        let domHTML = """
+        <html><head><title>Regionala trafikplaner</title>
+        <meta property="og:image" content="/images/article.jpg"></head>
+        <body><article><h1>Regionala trafikplaner</h1>\(paragraphs)</article></body></html>
+        """
+        let domResult = try await runner.evaluate(html: domHTML)
+        XCTAssertEqual(domResult["success"] as? Bool, true)
+        XCTAssertEqual(domResult["imageURL"] as? String, "https://publisher.example/images/article.jpg")
+        XCTAssertGreaterThan((domResult["articleText"] as? String ?? "").count, 250)
+
+        let structuredBody = Array(repeating: "Kommunens fullständiga artikeltext beskriver beslutet, bakgrunden och konsekvenserna för invånarna i regionen.", count: 8).joined(separator: "\\n\\n")
+        let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: [
+            "@context": "https://schema.org",
+            "@type": "NewsArticle",
+            "articleBody": structuredBody
+        ]), encoding: .utf8))
+        let jsonHTML = """
+        <html><head><title>Metadataartikel</title>
+        <script type="application/ld+json">\(json)</script></head>
+        <body><article><h1>Metadataartikel</h1><p>Kort ingress.</p></article></body></html>
+        """
+        let jsonResult = try await runner.evaluate(html: jsonHTML)
+        XCTAssertEqual(jsonResult["success"] as? Bool, true)
+        XCTAssertTrue((jsonResult["articleText"] as? String ?? "").contains("fullständiga artikeltext"))
+
+        let blockedHTML = """
+        <html><head><title>Just a moment</title></head>
+        <body><main><p>Verify you are human. Checking your browser before accessing this website.</p>\(paragraphs)</main></body></html>
+        """
+        let blockedResult = try await runner.evaluate(html: blockedHTML)
+        XCTAssertEqual(blockedResult["success"] as? Bool, false)
+    }
 }
