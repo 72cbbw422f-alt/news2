@@ -1141,129 +1141,8 @@ private struct ArticleReaderView: View {
     }
 }
 
-private struct ArticleWebReader: UIViewRepresentable {
-    let url: URL
-    let textScale: CGFloat
-    let onOpenLink: (URL) -> Void
-    let onExtractionResult: (Bool) -> Void
-    let onImageFound: (URL) -> Void
-    let onArticleText: (String) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult,
-                    onImageFound: onImageFound, onArticleText: onArticleText)
-    }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        webView.navigationDelegate = context.coordinator
-        // Keep the publisher page hidden until a clean reader document is ready.
-        webView.isHidden = true
-        webView.isOpaque = false
-        webView.backgroundColor = UIColor(red: 0.97, green: 0.97, blue: 0.95, alpha: 1)
-        webView.scrollView.backgroundColor = webView.backgroundColor
-        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
-        webView.allowsBackForwardNavigationGestures = true
-        context.coordinator.startLoadingTimeout(in: webView)
-        webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 25))
-        return webView
-    }
-
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        context.coordinator.updateTextScale(textScale, in: webView)
-    }
-
-    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
-        // A reader can be dismissed while WebKit is still loading or extracting.
-        // Stop the work and invalidate callbacks before SwiftUI releases the view.
-        coordinator.cancelLoading()
-        webView.stopLoading()
-        webView.navigationDelegate = nil
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        private let onOpenLink: (URL) -> Void
-        private let onExtractionResult: (Bool) -> Void
-        private let onImageFound: (URL) -> Void
-        private let onArticleText: (String) -> Void
-        private var attemptedExtraction = false
-        private var readerDocumentReady = false
-        private var loadingTimeout: DispatchWorkItem?
-        private var hasReportedResult = false
-        private var isCancelled = false
-
-        func startLoadingTimeout(in webView: WKWebView) {
-            let timeout = DispatchWorkItem { [weak self, weak webView] in
-                guard let self, !self.hasReportedResult else { return }
-                self.hasReportedResult = true
-                self.readerDocumentReady = false
-                self.loadingTimeout = nil
-                // The RSS fallback is now visible; stop the publisher request so
-                // a timed-out page cannot keep consuming network and WebKit work.
-                webView?.isHidden = true
-                webView?.stopLoading()
-                self.onExtractionResult(false)
-            }
-            loadingTimeout = timeout
-            DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: timeout)
-        }
-
-        private func finishExtraction(_ succeeded: Bool) {
-            guard !hasReportedResult else { return }
-            hasReportedResult = true
-            loadingTimeout?.cancel()
-            loadingTimeout = nil
-            onExtractionResult(succeeded)
-        }
-
-        func cancelLoading() {
-            isCancelled = true
-            hasReportedResult = true
-            loadingTimeout?.cancel()
-            loadingTimeout = nil
-        }
-
-        private var currentTextScale: CGFloat = 1.0
-        private var appliedTextScale: CGFloat?
-
-        func updateTextScale(_ scale: CGFloat, in webView: WKWebView) {
-            currentTextScale = scale
-            guard readerDocumentReady, appliedTextScale != scale else { return }
-            appliedTextScale = scale
-            webView.evaluateJavaScript("document.documentElement.style.setProperty('--newsi-text-scale', '\(Double(scale))')")
-        }
-
-        init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void,
-             onImageFound: @escaping (URL) -> Void, onArticleText: @escaping (String) -> Void) {
-            self.onOpenLink = onOpenLink
-            self.onExtractionResult = onExtractionResult
-            self.onImageFound = onImageFound
-            self.onArticleText = onArticleText
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard navigationAction.navigationType == .linkActivated else {
-                decisionHandler(.allow)
-                return
-            }
-
-            // Publisher markup is untrusted. Never let tapped links execute script,
-            // open data/file URLs, or navigate to unsupported custom schemes.
-            guard let destination = navigationAction.request.url,
-                  isAllowedReaderLink(destination) else {
-                decisionHandler(.cancel)
-                return
-            }
-
-            decisionHandler(.cancel)
-            onOpenLink(destination)
-        }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard !attemptedExtraction, !hasReportedResult else { return }
-            attemptedExtraction = true
-            let extractionScript = #"""
+enum ArticleExtractionScript {
+    static let source = #"""
             (() => {
                 // Capture publisher artwork independently from article-body extraction.
                 // Some sites expose a valid OG image even when their article markup
@@ -1541,7 +1420,133 @@ private struct ArticleWebReader: UIViewRepresentable {
                 document.documentElement.replaceChildren(head, body);
                 return { success: true, imageURL: metadataImageURL, articleText: extractedText };
             })();
-            """#
+"""#
+}
+
+
+private struct ArticleWebReader: UIViewRepresentable {
+    let url: URL
+    let textScale: CGFloat
+    let onOpenLink: (URL) -> Void
+    let onExtractionResult: (Bool) -> Void
+    let onImageFound: (URL) -> Void
+    let onArticleText: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onOpenLink: onOpenLink, onExtractionResult: onExtractionResult,
+                    onImageFound: onImageFound, onArticleText: onArticleText)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        webView.navigationDelegate = context.coordinator
+        // Keep the publisher page hidden until a clean reader document is ready.
+        webView.isHidden = true
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(red: 0.97, green: 0.97, blue: 0.95, alpha: 1)
+        webView.scrollView.backgroundColor = webView.backgroundColor
+        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        webView.allowsBackForwardNavigationGestures = true
+        context.coordinator.startLoadingTimeout(in: webView)
+        webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 25))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.updateTextScale(textScale, in: webView)
+    }
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        // A reader can be dismissed while WebKit is still loading or extracting.
+        // Stop the work and invalidate callbacks before SwiftUI releases the view.
+        coordinator.cancelLoading()
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private let onOpenLink: (URL) -> Void
+        private let onExtractionResult: (Bool) -> Void
+        private let onImageFound: (URL) -> Void
+        private let onArticleText: (String) -> Void
+        private var attemptedExtraction = false
+        private var readerDocumentReady = false
+        private var loadingTimeout: DispatchWorkItem?
+        private var hasReportedResult = false
+        private var isCancelled = false
+
+        func startLoadingTimeout(in webView: WKWebView) {
+            let timeout = DispatchWorkItem { [weak self, weak webView] in
+                guard let self, !self.hasReportedResult else { return }
+                self.hasReportedResult = true
+                self.readerDocumentReady = false
+                self.loadingTimeout = nil
+                // The RSS fallback is now visible; stop the publisher request so
+                // a timed-out page cannot keep consuming network and WebKit work.
+                webView?.isHidden = true
+                webView?.stopLoading()
+                self.onExtractionResult(false)
+            }
+            loadingTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: timeout)
+        }
+
+        private func finishExtraction(_ succeeded: Bool) {
+            guard !hasReportedResult else { return }
+            hasReportedResult = true
+            loadingTimeout?.cancel()
+            loadingTimeout = nil
+            onExtractionResult(succeeded)
+        }
+
+        func cancelLoading() {
+            isCancelled = true
+            hasReportedResult = true
+            loadingTimeout?.cancel()
+            loadingTimeout = nil
+        }
+
+        private var currentTextScale: CGFloat = 1.0
+        private var appliedTextScale: CGFloat?
+
+        func updateTextScale(_ scale: CGFloat, in webView: WKWebView) {
+            currentTextScale = scale
+            guard readerDocumentReady, appliedTextScale != scale else { return }
+            appliedTextScale = scale
+            webView.evaluateJavaScript("document.documentElement.style.setProperty('--newsi-text-scale', '\(Double(scale))')")
+        }
+
+        init(onOpenLink: @escaping (URL) -> Void, onExtractionResult: @escaping (Bool) -> Void,
+             onImageFound: @escaping (URL) -> Void, onArticleText: @escaping (String) -> Void) {
+            self.onOpenLink = onOpenLink
+            self.onExtractionResult = onExtractionResult
+            self.onImageFound = onImageFound
+            self.onArticleText = onArticleText
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard navigationAction.navigationType == .linkActivated else {
+                decisionHandler(.allow)
+                return
+            }
+
+            // Publisher markup is untrusted. Never let tapped links execute script,
+            // open data/file URLs, or navigate to unsupported custom schemes.
+            guard let destination = navigationAction.request.url,
+                  isAllowedReaderLink(destination) else {
+                decisionHandler(.cancel)
+                return
+            }
+
+            decisionHandler(.cancel)
+            onOpenLink(destination)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard !attemptedExtraction, !hasReportedResult else { return }
+            attemptedExtraction = true
+            let extractionScript = ArticleExtractionScript.source
             webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
                     guard let self, !self.hasReportedResult else { return }
