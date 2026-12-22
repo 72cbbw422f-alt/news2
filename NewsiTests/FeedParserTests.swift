@@ -2485,7 +2485,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         XCTAssertEqual(domResult["imageURL"] as? String, "https://publisher.example/images/article.jpg")
         XCTAssertGreaterThan((domResult["articleText"] as? String ?? "").count, 250)
 
-        let structuredBody = Array(repeating: "Kommunens fullständiga artikeltext beskriver beslutet, bakgrunden och konsekvenserna för invånarna i regionen.", count: 8).joined(separator: "\\n\\n")
+        let structuredBody = Array(repeating: "Kommunens fullständiga artikeltext beskriver beslutet, bakgrunden och konsekvenserna för invånarna i regionen.", count: 8).joined(separator: "\n\n")
         let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: [
             "@context": "https://schema.org",
             "@type": "NewsArticle",
