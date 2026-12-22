@@ -2430,8 +2430,13 @@ final class FeedParserTests: XCTestCase {
 
 @MainActor
 private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelegate {
+    private enum FixtureError: Error {
+        case timedOut
+    }
+
     private let webView = WKWebView(frame: .zero)
     private var continuation: CheckedContinuation<[String: Any], Error>?
+    private var timeoutTask: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -2441,32 +2446,53 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     func evaluate(html: String) async throws -> [String: Any] {
         try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
+            timeoutTask?.cancel()
+            timeoutTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(nanoseconds: 15_000_000_000)
+                } catch {
+                    return
+                }
+                guard let self, let pending = self.continuation else { return }
+                self.continuation = nil
+                self.timeoutTask = nil
+                self.webView.stopLoading()
+                pending.resume(throwing: FixtureError.timedOut)
+            }
             webView.loadHTMLString(html, baseURL: URL(string: "https://publisher.example/article"))
+        }
+    }
+
+    private func finish(_ result: Result<[String: Any], Error>) {
+        guard let pending = continuation else { return }
+        continuation = nil
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        switch result {
+        case .success(let value):
+            pending.resume(returning: value)
+        case .failure(let error):
+            pending.resume(throwing: error)
         }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.evaluateJavaScript(ArticleExtractionScript.source) { [weak self] result, error in
-            guard let self, let continuation = self.continuation else { return }
-            self.continuation = nil
+            guard let self else { return }
             if let error {
-                continuation.resume(throwing: error)
+                self.finish(.failure(error))
             } else {
-                continuation.resume(returning: result as? [String: Any] ?? [:])
+                self.finish(.success(result as? [String: Any] ?? [:]))
             }
         }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        let pending = continuation
-        continuation = nil
-        pending?.resume(throwing: error)
+        finish(.failure(error))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        let pending = continuation
-        continuation = nil
-        pending?.resume(throwing: error)
+        finish(.failure(error))
     }
 }
 
