@@ -930,6 +930,31 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    func testSearchIndexIncludesSavedArchiveBeyondRecentArticleLimit() {
+        let store = makeIsolatedStore()
+        let feedID = UUID()
+        let articles = (0..<750).map { index in
+            NewsArticle(
+                id: "archive-\\(index)",
+                title: index == 749 ? "Unikt arkivämne vinterljus" : "Arkiverad nyhet \\(index)",
+                summary: "Sparad artikel från testarkivet.",
+                link: URL(string: "https://example.com/archive/\\(index)")!,
+                source: "Testarkiv",
+                sourceFeedID: feedID,
+                publishedAt: Date(timeIntervalSince1970: TimeInterval(index)),
+                imageURL: nil,
+                isSaved: true
+            )
+        }
+
+        XCTAssertTrue(store.merge(articles))
+        XCTAssertEqual(store.articles.count, 750)
+        let oldestSavedArticle = try! XCTUnwrap(store.articles.first { $0.id == "archive-749" })
+        XCTAssertTrue(store.matchesSearch(oldestSavedArticle, query: "VINTERLJUS arkivämne"))
+        XCTAssertTrue(store.matchesSearch(oldestSavedArticle, query: "archive/749"))
+    }
+
+    @MainActor
     func testSearchIgnoresCaseDiacriticsAndSurroundingWhitespace() {
         let store = makeIsolatedStore()
         let article = NewsArticle(
