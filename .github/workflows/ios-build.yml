@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       package_ipa:
-        description: "Build and upload an unsigned IPA (only after manual QA approval)"
+        description: "Build an unsigned iPhone IPA for signing with FlareStore"
         required: false
         type: boolean
         default: false
@@ -148,11 +148,19 @@ jobs:
           cd "$RUNNER_TEMP/ipa"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/Newsi-unsigned.ipa" Payload
           test -s "$GITHUB_WORKSPACE/Newsi-unsigned.ipa"
+          /usr/bin/unzip -t "$GITHUB_WORKSPACE/Newsi-unsigned.ipa"
+
+          INFO_PLIST="$APP_PATH/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$INFO_PLIST")
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$INFO_PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$INFO_PLIST")
+          test "$BUNDLE_ID" = "se.newsi.app"
+          echo "Prepared FlareStore input: bundle=$BUNDLE_ID version=$VERSION build=$BUILD"
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Newsi-unsigned-IPA
+          name: Newsi-FlareStore-Unsigned-IPA
           path: Newsi-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
