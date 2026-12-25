@@ -935,10 +935,10 @@ final class FeedParserTests: XCTestCase {
         let feedID = UUID()
         let articles = (0..<750).map { index in
             NewsArticle(
-                id: "archive-\\(index)",
-                title: index == 749 ? "Unikt arkivämne vinterljus" : "Arkiverad nyhet \\(index)",
+                id: "archive-\(index)",
+                title: index == 749 ? "Unikt arkivämne vinterljus" : "Arkiverad nyhet \(index)",
                 summary: "Sparad artikel från testarkivet.",
-                link: URL(string: "https://example.com/archive/\\(index)")!,
+                link: URL(string: "https://example.com/archive/\(index)")!,
                 source: "Testarkiv",
                 sourceFeedID: feedID,
                 publishedAt: Date(timeIntervalSince1970: TimeInterval(index)),
