@@ -1204,7 +1204,10 @@ enum ArticleExtractionScript {
                     return { success: false, imageURL: metadataImageURL };
                 }
 
-                const selectors = [
+                // Prefer article-specific containers. A publisher's <main> often
+                // includes the site masthead, category rail, trending stories and footer.
+                // Only consider a broad main region when no article-specific candidate exists.
+                const articleSelectors = [
                     '[itemprop="articleBody"]',
                     'article [class*="article-body"]',
                     'article [class*="articleBody"]',
@@ -1212,14 +1215,15 @@ enum ArticleExtractionScript {
                     '[class*="articleBody"]',
                     'article',
                     'main article',
-                    '[role="main"] article',
-                    'main',
-                    '[role="main"]'
+                    '[role="main"] article'
                 ];
-                const candidates = new Set();
-                for (const selector of selectors) {
-                    document.querySelectorAll(selector).forEach(candidate => candidates.add(candidate));
+                const articleCandidates = new Set();
+                for (const selector of articleSelectors) {
+                    document.querySelectorAll(selector).forEach(candidate => articleCandidates.add(candidate));
                 }
+                const candidates = articleCandidates.size ? articleCandidates : new Set(
+                    [...document.querySelectorAll('main,[role="main"]')]
+                );
 
                 const removeUnwantedContent = clone => {
                     clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,option,iframe,object,embed,video,audio,canvas,dialog,[role="dialog"],[role="alertdialog"],base,link,meta[http-equiv],[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"],[class*="video-player"],[class*="media-player"],[class*="player-controls"],[class*="video-controls"],[id*="player-controls"],[class*="modal"],[class*="dialog"]').forEach(node => node.remove());
@@ -1239,10 +1243,13 @@ enum ArticleExtractionScript {
                     const linkTextLength = [...contentCandidate.querySelectorAll('a')]
                         .reduce((total, link) => total + (link.innerText || '').trim().length, 0);
                     const linkDensity = Math.min(1, linkTextLength / Math.max(textLength, 1));
-                    const semanticBonus = candidate.matches('[itemprop="articleBody"]') ? 900
-                        : candidate.matches('article,[class*="article-body"],[class*="articleBody"]') ? 350 : 0;
-                    const score = textLength + paragraphCount * 120 + headingCount * 45
-                        + semanticBonus - linkDensity * textLength * 1.4;
+                    // Navigation-heavy candidates are publisher pages, not article bodies.
+                    // A real story normally has multiple paragraphs and comparatively few links.
+                    if (paragraphCount < 2 || linkDensity > 0.28) continue;
+                    const semanticBonus = candidate.matches('[itemprop="articleBody"]') ? 1800
+                        : candidate.matches('article,[class*="article-body"],[class*="articleBody"]') ? 900 : 0;
+                    const score = textLength + paragraphCount * 160 + headingCount * 20
+                        + semanticBonus - linkDensity * textLength * 3;
 
                     if (score > bestScore) {
                         bestScore = score;
@@ -1431,9 +1438,27 @@ enum ArticleExtractionScript {
                     && singleCharacterNodeCount / textNodeCount >= 0.72) {
                     return { success: false, imageURL: metadataImageURL };
                 }
-                const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
+                const title = (document.querySelector('meta[property="og:title"]')?.content
+                    || document.querySelector('h1')?.innerText || document.title || '').trim();
+                const normalizeHeadline = value => (value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+                // The extracted article container often already contains its headline.
+                // The reader shell renders its own headline, so remove an identical copy.
+                content.querySelectorAll('h1,h2').forEach(heading => {
+                    if (normalizeHeadline(heading.innerText) === normalizeHeadline(title)) heading.remove();
+                });
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
-                const date = document.querySelector('time')?.getAttribute('datetime') || '';
+                const rawDate = document.querySelector('time')?.getAttribute('datetime')
+                    || document.querySelector('meta[property="article:published_time"]')?.content || '';
+                let date = '';
+                if (rawDate) {
+                    const parsedDate = new Date(rawDate);
+                    if (!Number.isNaN(parsedDate.getTime())) {
+                        date = new Intl.DateTimeFormat('sv-SE', {
+                            year: 'numeric', month: 'long', day: 'numeric',
+                            hour: '2-digit', minute: '2-digit'
+                        }).format(parsedDate);
+                    }
+                }
                 const styles = ':root{color-scheme:light;--newsi-text-scale:1}*{box-sizing:border-box}body{margin:0 auto;padding:82px 24px 56px;max-width:760px;background:#f7f7f3;color:#202020;font:19px/1.72 -apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:anywhere}h1{font:700 2em/1.12 Georgia,serif;letter-spacing:-.03em;margin:0 0 12px}.newsi-meta{color:#858585;font-size:13px;margin-bottom:28px}#newsi-content{font-size:calc(19px * var(--newsi-text-scale))}#newsi-content p{margin:0 0 1.25em}#newsi-content h2,#newsi-content h3{line-height:1.2;margin:1.5em 0 .6em}#newsi-content img,#newsi-content video{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:10px}#newsi-content figure{margin:1.5em 0}#newsi-content figcaption{color:#858585;font-size:.82em;line-height:1.4;margin-top:.5em}#newsi-content a{color:#35638f}#newsi-content blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid #9aabb9;color:#555}#newsi-content table{display:block;max-width:100%;overflow-x:auto}';
                 const head = document.createElement('head');
                 const base = document.createElement('base');
