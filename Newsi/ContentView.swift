@@ -16,6 +16,13 @@ func isAllowedReaderLink(_ url: URL) -> Bool {
     return true
 }
 
+/// Counts unread articles in the currently visible timeline scope.
+func countUnreadArticles(in articles: [NewsArticle]) -> Int {
+    articles.reduce(into: 0) { count, article in
+        if !article.isRead { count += 1 }
+    }
+}
+
 /// Counts newly discovered articles from the current timeline anchor onward.
 /// At the top, all new articles remain; the count falls as the reader passes them.
 func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until positionID: String?) -> Int {
@@ -229,9 +236,8 @@ struct ContentView: View {
         return "newsi.timeline.position.section.\(selection)"
     }
 
-    private var newerArticleCount: Int {
-        guard let previousAppVisitAt else { return 0 }
-        return countNewArticles(in: visibleArticles, after: previousAppVisitAt, until: timelinePositionID)
+    private var unreadArticleCount: Int {
+        countUnreadArticles(in: visibleArticles)
     }
 
     private let tabs = ["För dig", "Upptäck", "Sparat", "Källor"]
@@ -320,7 +326,7 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        let newCount = newerArticleCount
+        let newCount = unreadArticleCount
         return HStack(spacing: 12) {
             HStack(spacing: 10) {
                 Button {
