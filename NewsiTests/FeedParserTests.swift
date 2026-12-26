@@ -1,4 +1,5 @@
 import XCTest
+import WebKit
 @testable import Newsi
 
 private actor FeedRefreshCallCounter {
@@ -39,6 +40,17 @@ private actor FeedRefreshGate {
 final class FeedParserTests: XCTestCase {
     private let feedURL = URL(string: "https://example.com/feed.xml")!
 
+    func testUnreadArticleCountMatchesReadStateRatherThanDiscoveryDate() {
+        var readOld = makeArticle(id: "read-old", firstSeenAt: Date(timeIntervalSince1970: 900))
+        readOld.isRead = true
+        let unreadOld = makeArticle(id: "unread-old", firstSeenAt: Date(timeIntervalSince1970: 800))
+        let unreadNew = makeArticle(id: "unread-new", firstSeenAt: Date(timeIntervalSince1970: 1_200))
+        let articles = [readOld, unreadOld, unreadNew]
+
+        XCTAssertEqual(countUnreadArticles(in: articles), 2)
+        XCTAssertEqual(countUnreadArticles(in: [readOld]), 0)
+    }
+
     func testNewArticleCountStartsWithAllNewStoriesAndFallsAsReaderPassesThem() {
         let visitDate = Date(timeIntervalSince1970: 1_000)
         let old = makeArticle(id: "old", firstSeenAt: Date(timeIntervalSince1970: 900))
@@ -56,13 +68,150 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "old-after"), 0)
     }
 
-    func testNewArticleCountReturnsZeroForMissingOrStaleAnchor() {
+    func testNewArticleCountTreatsMissingOrStaleAnchorAsTimelineTop() {
         let visitDate = Date(timeIntervalSince1970: 1_000)
-        let article = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
-        let articles = [article]
+        let newArticle = makeArticle(id: "new", firstSeenAt: Date(timeIntervalSince1970: 1_100))
+        let oldArticle = makeArticle(id: "old", firstSeenAt: Date(timeIntervalSince1970: 900))
+        let articles = [newArticle, oldArticle]
 
-        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 0)
-        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 0)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: nil), 1)
+        XCTAssertEqual(countNewArticles(in: articles, after: visitDate, until: "removed-article"), 1)
+    }
+
+    func testReaderLinksAllowOnlyAbsoluteHTTPAndHTTPSURLs() {
+        XCTAssertTrue(isAllowedReaderLink(URL(string: "https://example.com/article")!))
+        XCTAssertTrue(isAllowedReaderLink(URL(string: "http://example.com/article")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "javascript:alert(1)")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "data:text/html,hello")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "file:///private/article.html")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "mailto:news@example.com")!))
+        XCTAssertFalse(isAllowedReaderLink(URL(string: "/relative/article")!))
+    }
+
+    func testCondensedSummaryPreservesShortFeedText() {
+        XCTAssertEqual(
+            condensedSummaryText(from: "Kort notis om vädret.", limit: 3),
+            "Kort notis om vädret."
+        )
+        XCTAssertEqual(
+            condensedSummaryText(from: "   ", limit: 3),
+            ""
+        )
+    }
+
+    func testCondensedSummaryBoundsLongUnpunctuatedFeedText() {
+        let source = Array(
+            repeating: "kommunen presenterade nya planer för kollektivtrafiken i regionen",
+            count: 20
+        ).joined(separator: " ")
+        let words = source.split(whereSeparator: \.isWhitespace)
+
+        let shortExpected = words.prefix(18).joined(separator: " ") + "…"
+        let standardExpected = words.prefix(36).joined(separator: " ") + "…"
+
+        XCTAssertEqual(condensedSummaryText(from: source, limit: 1), shortExpected)
+        XCTAssertEqual(condensedSummaryText(from: source, limit: 2), standardExpected)
+        XCTAssertEqual(condensedSummaryText(from: source, limit: 20), source)
+    }
+
+    func testCondensedSummaryNormalizesWhitespaceAndKeepsReadableSentences() {
+        let source = "Första meningen innehåller tillräckligt med text.\n\nAndra meningen innehåller också tillräckligt med text."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            "Första meningen innehåller tillräckligt med text. Andra meningen innehåller också tillräckligt med text."
+        )
+    }
+
+    func testCondensedSummaryPreservesQuestionAndExclamationPunctuation() {
+        let source = "Why did the council change the proposal? Residents asked for an explanation! The final decision will be published tomorrow."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            source
+        )
+    }
+
+    func testCondensedSummaryKeepsPunctuationWhenSelectingFewerSentences() {
+        let source = "Council members asked why the proposal changed? Council leaders gave a detailed explanation! Sunny weather is expected across the region tomorrow."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 2),
+            "Council members asked why the proposal changed? Council leaders gave a detailed explanation!"
+        )
+    }
+
+    func testCondensedSummaryDoesNotSplitAbbreviationsOrDecimalNumbers() {
+        let source = "Dr. Andersson presented the report about local transport. The budget increased by 3.14 percent this year. Residents welcomed the decision after a long debate."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            source
+        )
+    }
+
+    func testCondensedSummaryDoesNotSplitDottedAbbreviations() {
+        let source = "The report includes e.g. local transport and housing. The figures are i.e. estimates rather than final results. The Swedish text also uses t.ex. and bl.a. in formal reports."
+        XCTAssertEqual(
+            condensedSummaryText(from: source, limit: 3),
+            source
+        )
+    }
+
+    func testSummarySentenceSelectionUsesOriginalOrderForEqualScores() {
+        let sentences = [
+            "och att det som för den",
+            "och att det som för den",
+            "och att det som för den",
+            "Regional council approved transport plans today.",
+            "Regional council approved housing plans today.",
+            "Regional council approved budget plans today."
+        ]
+
+        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 1), [3])
+        XCTAssertEqual(selectSummarySentenceIndices(sentences, limit: 2), [3, 4])
+    }
+
+    func testRelatedArticleRankingGivesHeadlineMatchesDoubleWeight() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        let current = NewsArticle(
+            id: "current", title: "Apple launches new iPhone",
+            summary: "A report about the latest device.", link: URL(string: "https://example.com/current")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+        let bodyOnly = NewsArticle(
+            id: "body", title: "Technology update",
+            summary: "Apple launches an important product today.",
+            link: URL(string: "https://example.com/body")!, source: "Example",
+            publishedAt: date, imageURL: nil
+        )
+        let headlineMatch = NewsArticle(
+            id: "headline", title: "Apple launches device",
+            summary: "A separate report.", link: URL(string: "https://example.com/headline")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+
+        let ranked = rankRelatedArticles(for: current, among: [bodyOnly, headlineMatch])
+
+        XCTAssertEqual(ranked.map(\.id), ["headline", "body"])
+    }
+
+    func testRelatedArticleRankingIgnoresStopwordsAndUsesStableTieBreakers() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        let current = NewsArticle(
+            id: "current", title: "Apple launches device",
+            summary: "A useful technology report.", link: URL(string: "https://example.com/current")!,
+            source: "Example", publishedAt: date, imageURL: nil
+        )
+        let makeCandidate: (String) -> NewsArticle = { id in
+            NewsArticle(
+                id: id, title: "Technology update",
+                summary: "Apple launches och att det.",
+                link: URL(string: "https://example.com/\(id)")!,
+                source: "Example", publishedAt: date, imageURL: nil
+            )
+        }
+
+        let ranked = rankRelatedArticles(for: current, among: [makeCandidate("z"), makeCandidate("a")])
+
+        XCTAssertEqual(ranked.map(\.id), ["a", "z"])
+        XCTAssertTrue(rankRelatedArticles(for: current, among: [], limit: 0).isEmpty)
     }
 
     private func makeArticle(id: String, firstSeenAt: Date?) -> NewsArticle {
@@ -789,6 +938,31 @@ final class FeedParserTests: XCTestCase {
         )
         XCTAssertTrue(store.merge([refreshed]))
         XCTAssertEqual(store.articles.first?.firstSeenAt, Date.distantPast)
+    }
+
+    @MainActor
+    func testSearchIndexIncludesSavedArchiveBeyondRecentArticleLimit() {
+        let store = makeIsolatedStore()
+        let feedID = UUID()
+        let articles = (0..<750).map { index in
+            NewsArticle(
+                id: "archive-\(index)",
+                title: index == 749 ? "Unikt arkivämne vinterljus" : "Arkiverad nyhet \(index)",
+                summary: "Sparad artikel från testarkivet.",
+                link: URL(string: "https://example.com/archive/\(index)")!,
+                source: "Testarkiv",
+                sourceFeedID: feedID,
+                publishedAt: Date(timeIntervalSince1970: TimeInterval(index)),
+                imageURL: nil,
+                isSaved: true
+            )
+        }
+
+        XCTAssertTrue(store.merge(articles))
+        XCTAssertEqual(store.articles.count, 750)
+        let oldestSavedArticle = try! XCTUnwrap(store.articles.first { $0.id == "archive-749" })
+        XCTAssertTrue(store.matchesSearch(oldestSavedArticle, query: "VINTERLJUS arkivämne"))
+        XCTAssertTrue(store.matchesSearch(oldestSavedArticle, query: "archive/749"))
     }
 
     @MainActor
@@ -2257,4 +2431,164 @@ final class FeedParserTests: XCTestCase {
         XCTAssertFalse(store.isRefreshing)
     }
 
+
+    @MainActor
+    func testOPMLExportRemovesXMLForbiddenControlCharacters() throws {
+        let identifier = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NewsiOPMLInvalidXMLCharacter-\(identifier)", isDirectory: true)
+        let defaults = UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacter.\(identifier)")!
+        let store = FeedStore(storageDirectory: directory, defaults: defaults)
+        store.addFeed(
+            title: "News\u{0001} source",
+            urlString: "https://example.com/feed.xml",
+            category: "Tech\u{0002}nology"
+        )
+
+        let exported = store.exportOPML()
+        let imported = FeedStore(
+            storageDirectory: directory.appendingPathComponent("round-trip", isDirectory: true),
+            defaults: UserDefaults(suiteName: "NewsiOPMLInvalidXMLCharacterRoundTrip.\(identifier)")!
+        )
+        let result = try imported.importOPML(data: exported)
+
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertEqual(result.invalid, 0)
+        let exportedFeed = try XCTUnwrap(imported.feeds.first { $0.url.absoluteString == "https://example.com/feed.xml" })
+        XCTAssertEqual(exportedFeed.title, "News source")
+        XCTAssertEqual(exportedFeed.category, "Technology")
+        XCTAssertTrue(imported.categories.contains("Technology"))
+    }
+
+
+}
+
+
+@MainActor
+private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelegate {
+    private enum FixtureError: Error {
+        case timedOut
+    }
+
+    private let webView = WKWebView(frame: .zero)
+    private var continuation: CheckedContinuation<[String: Any], Error>?
+    private var timeoutTask: Task<Void, Never>?
+
+    override init() {
+        super.init()
+        webView.navigationDelegate = self
+    }
+
+    func evaluate(html: String) async throws -> [String: Any] {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            timeoutTask?.cancel()
+            timeoutTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(nanoseconds: 15_000_000_000)
+                } catch {
+                    return
+                }
+                guard let self, let pending = self.continuation else { return }
+                self.continuation = nil
+                self.timeoutTask = nil
+                self.webView.stopLoading()
+                pending.resume(throwing: FixtureError.timedOut)
+            }
+            webView.loadHTMLString(html, baseURL: URL(string: "https://publisher.example/article"))
+        }
+    }
+
+    private func finish(_ result: Result<[String: Any], Error>) {
+        guard let pending = continuation else { return }
+        continuation = nil
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        switch result {
+        case .success(let value):
+            pending.resume(returning: value)
+        case .failure(let error):
+            pending.resume(throwing: error)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.evaluateJavaScript(ArticleExtractionScript.source) { [weak self] result, error in
+            guard let self else { return }
+            if let error {
+                self.finish(.failure(error))
+            } else {
+                self.finish(.success(result as? [String: Any] ?? [:]))
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+}
+
+@MainActor
+final class ArticleExtractionFixtureTests: XCTestCase {
+    func testProductionExtractorHandlesDOMJSONLDAndSecurityInterstitialFixtures() async throws {
+        let runner = ArticleExtractionFixtureRunner()
+        let paragraphs = Array(repeating: "<p>Kommunen presenterade i dag nya planer för kollektivtrafiken. Förslaget innehåller fler avgångar, bättre anslutningar och en långsiktig satsning på resenärer i hela regionen.</p>", count: 3).joined()
+        let domHTML = """
+        <html><head><title>Regionala trafikplaner</title>
+        <meta property="og:image" content="/images/article.jpg"></head>
+        <body><article><h1>Regionala trafikplaner</h1>\(paragraphs)
+        <div class="video-player"><div>Spela upp video 01:33</div><div>Spola bakåt 10 sekunder</div></div>
+        <dialog open>Det här är en dialogruta.</dialog>
+        <div role="dialog">Annonsdialog</div>
+        </article></body></html>
+        """
+        let domResult = try await runner.evaluate(html: domHTML)
+        XCTAssertEqual(domResult["success"] as? Bool, true)
+        XCTAssertEqual(domResult["imageURL"] as? String, "https://publisher.example/images/article.jpg")
+        let extractedText = domResult["articleText"] as? String ?? ""
+        XCTAssertGreaterThan(extractedText.count, 250)
+        XCTAssertFalse(extractedText.contains("Spela upp video"))
+        XCTAssertFalse(extractedText.contains("Spola bakåt"))
+        XCTAssertFalse(extractedText.contains("dialogruta"))
+        XCTAssertFalse(extractedText.contains("Annonsdialog"))
+
+        let structuredBody = Array(repeating: "Kommunens fullständiga artikeltext beskriver beslutet, bakgrunden och konsekvenserna för invånarna i regionen.", count: 8).joined(separator: "\n\n")
+        let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: [
+            "@context": "https://schema.org",
+            "@type": "NewsArticle",
+            "articleBody": structuredBody
+        ]), encoding: .utf8))
+        let jsonHTML = """
+        <html><head><title>Metadataartikel</title>
+        <script type="application/ld+json">\(json)</script></head>
+        <body><article><h1>Metadataartikel</h1><p>Kort ingress.</p></article></body></html>
+        """
+        let jsonResult = try await runner.evaluate(html: jsonHTML)
+        XCTAssertEqual(jsonResult["success"] as? Bool, true)
+        XCTAssertTrue((jsonResult["articleText"] as? String ?? "").contains("fullständiga artikeltext"))
+
+        let blockedHTML = """
+        <html><head><title>Just a moment</title></head>
+        <body><main><p>Verify you are human. Checking your browser before accessing this website.</p>\(paragraphs)</main></body></html>
+        """
+        let blockedResult = try await runner.evaluate(html: blockedHTML)
+        XCTAssertEqual(blockedResult["success"] as? Bool, false)
+
+        // A publisher may wrap every character in a separate span. That DOM
+        // technically contains enough text, but is not a usable reader result.
+        let fragmentedCharacters = Array(repeating: "Kommunen presenterade i dag nya planer för kollektivtrafiken och regionens resenärer. ", count: 5)
+            .joined()
+            .map { "<span>\($0)</span>" }
+            .joined()
+        let fragmentedHTML = """
+        <html><head><title>Fragmenterad artikel</title></head>
+        <body><article>\(fragmentedCharacters)</article></body></html>
+        """
+        let fragmentedResult = try await runner.evaluate(html: fragmentedHTML)
+        XCTAssertEqual(fragmentedResult["success"] as? Bool, false)
+    }
 }
