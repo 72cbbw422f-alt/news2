@@ -919,8 +919,11 @@ private struct ArticleReaderView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 1) {
                     Text("Artikel").font(.headline)
-                    if let extractionSucceeded {
-                        Text(extractionSucceeded ? "Läsarvy" : "Originalsida")
+                    if showSummary {
+                        Text("Sammanfattning")
+                            .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                    } else if let extractionSucceeded {
+                        Text(extractionSucceeded ? "Läsarvy" : "Hämtar reservvy…")
                             .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
                     } else {
                         Text("Hämtar artikel…")
