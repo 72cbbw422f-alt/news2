@@ -1401,8 +1401,25 @@ enum ArticleExtractionScript {
                         }
                     });
                 });
-                if ((content.innerText || '').trim().length < 250) return { success: false, imageURL: metadataImageURL };
                 const extractedText = (content.innerText || '').trim();
+                if (extractedText.length < 250) return { success: false, imageURL: metadataImageURL };
+
+                // Reject character-fragmented publisher markup. Some sites split
+                // every glyph into its own span; the resulting reader looks like
+                // a column of isolated letters even though innerText is long enough.
+                const textWalker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+                let textNodeCount = 0;
+                let singleCharacterNodeCount = 0;
+                while (textWalker.nextNode()) {
+                    const nodeText = (textWalker.currentNode.nodeValue || '').trim();
+                    if (!nodeText) continue;
+                    textNodeCount += 1;
+                    if ([...nodeText].length === 1) singleCharacterNodeCount += 1;
+                }
+                if (textNodeCount >= 100
+                    && singleCharacterNodeCount / textNodeCount >= 0.72) {
+                    return { success: false, imageURL: metadataImageURL };
+                }
                 const title = document.querySelector('meta[property="og:title"]')?.content || document.title || '';
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
                 const date = document.querySelector('time')?.getAttribute('datetime') || '';
