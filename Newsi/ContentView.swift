@@ -236,8 +236,12 @@ struct ContentView: View {
         return "newsi.timeline.position.section.\(selection)"
     }
 
-    private var unreadArticleCount: Int {
-        countUnreadArticles(in: visibleArticles)
+    private var newArticleCount: Int {
+        countNewArticles(
+            in: visibleArticles,
+            after: previousAppVisitAt ?? .distantPast,
+            until: timelinePositionID
+        )
     }
 
     private let tabs = ["För dig", "Upptäck", "Sparat", "Källor"]
@@ -326,7 +330,7 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        let newCount = unreadArticleCount
+        let newCount = newArticleCount
         return HStack(spacing: 12) {
             HStack(spacing: 10) {
                 Button {
@@ -384,7 +388,7 @@ struct ContentView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .background(Color.black.opacity(0.06), in: Capsule())
                 }
-                .accessibilityLabel("\(newCount) olästa artiklar. Tidslinjeval")
+                .accessibilityLabel("\(newCount) nya artiklar. Tidslinjeval")
                 // Timeline commands have no target while browsing discovery or sources.
                 .disabled(selection == "Upptäck" || selection == "Källor")
             }
@@ -891,6 +895,10 @@ private struct ArticleReaderView: View {
                 }
             )
             .background(Color(red: 0.97, green: 0.97, blue: 0.95))
+            // SwiftUI may reuse a representable when navigating between articles.
+            // Force a fresh WKWebView/coordinator for each publisher URL so a previous
+            // page cannot remain visible under the new article headline.
+            .id(currentArticle.link.absoluteString)
 
             if showSummary {
                 summaryFallback
