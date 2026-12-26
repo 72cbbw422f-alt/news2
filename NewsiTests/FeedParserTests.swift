@@ -2529,12 +2529,21 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         let domHTML = """
         <html><head><title>Regionala trafikplaner</title>
         <meta property="og:image" content="/images/article.jpg"></head>
-        <body><article><h1>Regionala trafikplaner</h1>\(paragraphs)</article></body></html>
+        <body><article><h1>Regionala trafikplaner</h1>\(paragraphs)
+        <div class="video-player"><div>Spela upp video 01:33</div><div>Spola bakåt 10 sekunder</div></div>
+        <dialog open>Det här är en dialogruta.</dialog>
+        <div role="dialog">Annonsdialog</div>
+        </article></body></html>
         """
         let domResult = try await runner.evaluate(html: domHTML)
         XCTAssertEqual(domResult["success"] as? Bool, true)
         XCTAssertEqual(domResult["imageURL"] as? String, "https://publisher.example/images/article.jpg")
-        XCTAssertGreaterThan((domResult["articleText"] as? String ?? "").count, 250)
+        let extractedText = domResult["articleText"] as? String ?? ""
+        XCTAssertGreaterThan(extractedText.count, 250)
+        XCTAssertFalse(extractedText.contains("Spela upp video"))
+        XCTAssertFalse(extractedText.contains("Spola bakåt"))
+        XCTAssertFalse(extractedText.contains("dialogruta"))
+        XCTAssertFalse(extractedText.contains("Annonsdialog"))
 
         let structuredBody = Array(repeating: "Kommunens fullständiga artikeltext beskriver beslutet, bakgrunden och konsekvenserna för invånarna i regionen.", count: 8).joined(separator: "\n\n")
         let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: [
