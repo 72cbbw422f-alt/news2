@@ -41,14 +41,14 @@ final class FeedParserTests: XCTestCase {
     private let feedURL = URL(string: "https://example.com/feed.xml")!
 
     func testUnreadArticleCountMatchesReadStateRatherThanDiscoveryDate() {
-        let articles = [
-            makeArticle(id: "read-old", firstSeenAt: Date(timeIntervalSince1970: 900), isRead: true),
-            makeArticle(id: "unread-old", firstSeenAt: Date(timeIntervalSince1970: 800), isRead: false),
-            makeArticle(id: "unread-new", firstSeenAt: Date(timeIntervalSince1970: 1_200), isRead: false)
-        ]
+        var readOld = makeArticle(id: "read-old", firstSeenAt: Date(timeIntervalSince1970: 900))
+        readOld.isRead = true
+        let unreadOld = makeArticle(id: "unread-old", firstSeenAt: Date(timeIntervalSince1970: 800))
+        let unreadNew = makeArticle(id: "unread-new", firstSeenAt: Date(timeIntervalSince1970: 1_200))
+        let articles = [readOld, unreadOld, unreadNew]
 
         XCTAssertEqual(countUnreadArticles(in: articles), 2)
-        XCTAssertEqual(countUnreadArticles(in: Array(articles.prefix(1))), 0)
+        XCTAssertEqual(countUnreadArticles(in: [readOld]), 0)
     }
 
     func testNewArticleCountStartsWithAllNewStoriesAndFallsAsReaderPassesThem() {
