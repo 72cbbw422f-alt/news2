@@ -1205,7 +1205,7 @@ enum ArticleExtractionScript {
                 }
 
                 const removeUnwantedContent = clone => {
-                    clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,option,iframe,object,embed,base,link,meta[http-equiv],[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                    clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,option,iframe,object,embed,video,audio,canvas,dialog,[role="dialog"],[role="alertdialog"],base,link,meta[http-equiv],[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"],[class*="video-player"],[class*="media-player"],[class*="player-controls"],[class*="video-controls"],[id*="player-controls"],[class*="modal"],[class*="dialog"]').forEach(node => node.remove());
                     return clone;
                 };
 
@@ -1364,7 +1364,20 @@ enum ArticleExtractionScript {
                     image.removeAttribute('data-original');
                     if (image.tagName.toLowerCase() === 'img') image.removeAttribute('loading');
                 });
-                content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,option,iframe,object,embed,base,link,meta[http-equiv],[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"]').forEach(node => node.remove());
+                content.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,option,iframe,object,embed,video,audio,canvas,dialog,[role="dialog"],[role="alertdialog"],base,link,meta[http-equiv],[aria-hidden="true"],[class*="advert"],[id*="advert"],[class*="social"],[class*="share"],[class*="related"],[class*="newsletter"],[class*="video-player"],[class*="media-player"],[class*="player-controls"],[class*="video-controls"],[id*="player-controls"],[class*="modal"],[class*="dialog"]').forEach(node => node.remove());
+                // Some publisher templates repeat the same lead image in both the
+                // article header and body. Keep the first occurrence only.
+                const seenImageURLs = new Set();
+                content.querySelectorAll('img').forEach(image => {
+                    const rawURL = image.getAttribute('src') || '';
+                    try {
+                        const absoluteURL = new URL(rawURL, document.location.href).href;
+                        if (seenImageURLs.has(absoluteURL)) image.remove();
+                        else seenImageURLs.add(absoluteURL);
+                    } catch (_) {
+                        image.remove();
+                    }
+                });
                 // Publisher HTML is untrusted. Keep article markup, but strip executable
                 // attributes and dangerous URL schemes before inserting it into the reader.
                 content.querySelectorAll('*').forEach(node => {
