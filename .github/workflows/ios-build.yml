@@ -118,7 +118,7 @@ jobs:
             build
 
   package-iphone:
-    if: github.event_name == 'workflow_dispatch' && inputs.package_ipa == true
+    if: (github.event_name == 'workflow_dispatch' && inputs.package_ipa == true) || (github.event_name == 'pull_request' && github.head_ref == 'fix/new-article-counter-and-reader-fallback')
     needs: [build, release-build]
     runs-on: macos-15
     timeout-minutes: 30
