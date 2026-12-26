@@ -2577,5 +2577,18 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         """
         let blockedResult = try await runner.evaluate(html: blockedHTML)
         XCTAssertEqual(blockedResult["success"] as? Bool, false)
+
+        // A publisher may wrap every character in a separate span. That DOM
+        // technically contains enough text, but is not a usable reader result.
+        let fragmentedCharacters = Array(repeating: "Kommunen presenterade i dag nya planer för kollektivtrafiken och regionens resenärer. ", count: 5)
+            .joined()
+            .map { "<span>\($0)</span>" }
+            .joined()
+        let fragmentedHTML = """
+        <html><head><title>Fragmenterad artikel</title></head>
+        <body><article>\(fragmentedCharacters)</article></body></html>
+        """
+        let fragmentedResult = try await runner.evaluate(html: fragmentedHTML)
+        XCTAssertEqual(fragmentedResult["success"] as? Bool, false)
     }
 }
