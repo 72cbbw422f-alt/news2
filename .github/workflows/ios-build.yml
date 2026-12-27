@@ -72,7 +72,7 @@ jobs:
           if not readability.is_file():
               raise SystemExit("Bundled Mozilla Readability.js is missing.")
           combined = Path(os.environ["RUNNER_TEMP"]) / "newsi-combined-reader.js"
-          combined.write_text(readability.read_text(encoding="utf-8") + "\\n" + script, encoding="utf-8")
+          combined.write_text(readability.read_text(encoding="utf-8") + chr(10) + script, encoding="utf-8")
           output = Path(os.environ["RUNNER_TEMP"]) / "newsi-article-extraction.js"
           output.write_text(script, encoding="utf-8")
           PY
