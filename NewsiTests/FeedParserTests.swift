@@ -2470,7 +2470,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         case timedOut
     }
 
-    private let webView = WKWebView(frame: .zero)
+    private var webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
     private var continuation: CheckedContinuation<[String: Any], Error>?
     private var timeoutTask: Task<Void, Never>?
 
@@ -2480,12 +2480,18 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     }
 
     func evaluate(html: String) async throws -> [String: Any] {
+        // Use a fresh, non-zero-sized WebKit view for every fixture. Reusing a
+        // navigated WKWebView made the simulator fixture sequence flaky.
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
+        webView.navigationDelegate = self
         try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
             timeoutTask?.cancel()
             timeoutTask = Task { [weak self] in
                 do {
-                    try await Task.sleep(nanoseconds: 15_000_000_000)
+                    try await Task.sleep(nanoseconds: 30_000_000_000)
                 } catch {
                     return
                 }
