@@ -1653,7 +1653,7 @@ private struct ArticleWebReader: UIViewRepresentable {
             // and therefore does not depend on the publisher allowing remote scripts.
             let readabilitySource = Bundle.main.url(forResource: "Readability", withExtension: "js")
                 .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-            webView.evaluateJavaScript(readabilitySource + "\\n" + extractionScript) { [weak self, weak webView] result, error in
+            webView.evaluateJavaScript(readabilitySource + "\n" + extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
                     guard let self, !self.hasReportedResult else { return }
                     let payload = result as? [String: Any]
