@@ -2556,6 +2556,40 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         XCTAssertFalse(extractedText.contains("dialogruta"))
         XCTAssertFalse(extractedText.contains("Annonsdialog"))
 
+        // SVT-like publisher pages can place navigation, section links and
+        // promotional modules beside the story. The reader must keep only the
+        // article body and must not repeat the headline already shown by its shell.
+        let publisherHTML = """
+        <html><head><title>Kommunen presenterar nya trafikplaner | SVT Nyheter</title>
+        <meta property="og:title" content="Kommunen presenterar nya trafikplaner">
+        <meta property="article:published_time" content="2026-12-26T08:30:00+01:00"></head>
+        <body>
+          <header><nav><a href="/lokalt">Lokala nyheter</a><a href="/sport">Sport</a><a href="/kultur">Kultur</a></nav></header>
+          <main>
+            <div class="section-menu"><a href="/region">Regionen</a><a href="/kommun">Kommunen</a></div>
+            <article>
+              <h1>Kommunen presenterar nya trafikplaner</h1>
+              <time datetime="2026-12-26T08:30:00+01:00">I dag 08.30</time>
+              <div class="article-body">
+                <p>Kommunen presenterar ett omfattande förslag för kollektivtrafiken i hela regionen. Planen innehåller fler avgångar och bättre anslutningar mellan mindre orter.</p>
+                <p>Förslaget ska nu skickas ut på remiss till berörda kommuner, trafikbolag och organisationer. Beslut väntas efter att synpunkterna har sammanställts under våren.</p>
+                <p>Enligt kommunen är målet att göra det enklare för invånare att resa till arbete, utbildning och vård. Kostnaderna ska utredas innan den slutliga planen beslutas.</p>
+              </div>
+            </article>
+            <aside><a href="/mest-lasta">Mest lästa artiklar</a></aside>
+          </main>
+        </body></html>
+        """
+        let publisherResult = try await runner.evaluate(html: publisherHTML)
+        XCTAssertEqual(publisherResult["success"] as? Bool, true)
+        let publisherText = publisherResult["articleText"] as? String ?? ""
+        XCTAssertTrue(publisherText.contains("Kommunen presenterar ett omfattande förslag"))
+        XCTAssertTrue(publisherText.contains("Kostnaderna ska utredas"))
+        XCTAssertFalse(publisherText.contains("Lokala nyheter"))
+        XCTAssertFalse(publisherText.contains("Mest lästa artiklar"))
+        XCTAssertFalse(publisherText.contains("Kommunen presenterar nya trafikplaner"),
+                       "The shell already renders the headline; the extracted body must not repeat it.")
+
         let structuredBody = Array(repeating: "Kommunens fullständiga artikeltext beskriver beslutet, bakgrunden och konsekvenserna för invånarna i regionen.", count: 8).joined(separator: "\n\n")
         let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: [
             "@context": "https://schema.org",
