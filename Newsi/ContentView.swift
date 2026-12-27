@@ -1351,6 +1351,28 @@ enum ArticleExtractionScript {
                         source = structuredDocument.body;
                     }
                 }
+                // Mozilla Readability is a second, independent extraction engine.
+                // Keep the existing publisher-specific and JSON-LD paths, but let
+                // Readability replace a weaker candidate when it finds a fuller story.
+                if (typeof Readability === 'function') {
+                    try {
+                        const readable = new Readability(document.cloneNode(true), {
+                            charThreshold: 250,
+                            maxElemsToParse: 15000,
+                            keepClasses: false
+                        }).parse();
+                        const readableText = (readable?.textContent || '').trim();
+                        const currentText = (source?.innerText || '').trim();
+                        if (readable?.content && readableText.length >= 250
+                            && readableText.length > currentText.length * 1.15) {
+                            const readableDocument = new DOMParser().parseFromString(readable.content, 'text/html');
+                            source = readableDocument.body;
+                        }
+                    } catch (_) {
+                        // A publisher-specific DOM is allowed to fail Readability;
+                        // preserve the existing extraction candidate in that case.
+                    }
+                }
                 if (!source) return { success: false, imageURL: metadataImageURL };
                 const content = removeUnwantedContent(source.cloneNode(true));
                 content.querySelectorAll('img,source').forEach(image => {
@@ -1627,7 +1649,11 @@ private struct ArticleWebReader: UIViewRepresentable {
             guard !attemptedExtraction, !hasReportedResult else { return }
             attemptedExtraction = true
             let extractionScript = ArticleExtractionScript.source
-            webView.evaluateJavaScript(extractionScript) { [weak self, weak webView] result, error in
+            // Mozilla Readability is bundled locally. It is not fetched from a CDN
+            // and therefore does not depend on the publisher allowing remote scripts.
+            let readabilitySource = Bundle.main.url(forResource: "Readability", withExtension: "js")
+                .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            webView.evaluateJavaScript(readabilitySource + "\\n" + extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
                     guard let self, !self.hasReportedResult else { return }
                     let payload = result as? [String: Any]
