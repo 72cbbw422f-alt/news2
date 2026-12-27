@@ -1198,7 +1198,13 @@ enum ArticleExtractionScript {
                 const interstitialPhrases = [
                     'verify you are human', 'checking your browser', 'just a moment',
                     'enable javascript and cookies', 'access denied', 'security check',
-                    'unusual traffic', 'complete the security check', 'are you a robot'
+                    'unusual traffic', 'complete the security check', 'are you a robot',
+                    // Ad-Shield and similar publisher anti-adblock interstitials are
+                    // not article content. Treat them as extraction failures so the
+                    // reader shows its RSS summary instead of exposing the wall.
+                    'please allow ads on this site', 'our site is supported by ads',
+                    'allow ads to continue', 'allow ads to continue reading',
+                    'error-report.com', 'disable your ad blocker'
                 ];
                 if (interstitialPhrases.some(phrase => pageTitle.includes(phrase) || pageText.includes(phrase))) {
                     return { success: false, imageURL: metadataImageURL };
