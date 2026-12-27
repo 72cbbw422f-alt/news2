@@ -2612,6 +2612,21 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         let blockedResult = try await runner.evaluate(html: blockedHTML)
         XCTAssertEqual(blockedResult["success"] as? Bool, false)
 
+        // TechRadar and other publishers can replace the article with an
+        // Ad-Shield "Please allow ads" interstitial. Never present that wall
+        // as a successful reader extraction.
+        let antiAdblockHTML = """
+        <html><head><title>Please allow ads on this site</title></head>
+        <body><main>
+          <h1>Please allow ads on this site</h1>
+          <p>Our site is supported by ads. Please consider allowing ads on this site so that we can continue to provide quality content.</p>
+          <button>Allow Ads to Continue</button>
+          <p>techradar@error-report.com</p>
+        </main></body></html>
+        """
+        let antiAdblockResult = try await runner.evaluate(html: antiAdblockHTML)
+        XCTAssertEqual(antiAdblockResult["success"] as? Bool, false)
+
         // A publisher may wrap every character in a separate span. That DOM
         // technically contains enough text, but is not a usable reader result.
         let fragmentedCharacters = Array(repeating: "Kommunen presenterade i dag nya planer för kollektivtrafiken och regionens resenärer. ", count: 5)
