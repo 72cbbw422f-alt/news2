@@ -2468,6 +2468,7 @@ final class FeedParserTests: XCTestCase {
 private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelegate {
     private enum FixtureError: Error {
         case timedOut
+        case webContentProcessTerminated
     }
 
     private var webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
@@ -2535,6 +2536,13 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         finish(.failure(error))
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // A simulator WebKit content-process exit otherwise leaves the checked
+        // continuation pending until the full fixture timeout, obscuring the
+        // actual failure and making the entire suite appear hung.
+        finish(.failure(FixtureError.webContentProcessTerminated))
     }
 }
 
