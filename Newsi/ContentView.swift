@@ -1419,9 +1419,6 @@ enum ArticleExtractionScript {
                         }
                     });
                 });
-                const extractedText = (content.innerText || '').trim();
-                if (extractedText.length < 250) return { success: false, imageURL: metadataImageURL };
-
                 // Reject character-fragmented publisher markup. Some sites split
                 // every glyph into its own span; the resulting reader looks like
                 // a column of isolated letters even though innerText is long enough.
@@ -1446,6 +1443,11 @@ enum ArticleExtractionScript {
                 content.querySelectorAll('h1,h2').forEach(heading => {
                     if (normalizeHeadline(heading.innerText) === normalizeHeadline(title)) heading.remove();
                 });
+                // Return the same cleaned body that the reader shell displays.
+                // Compute this after removing a duplicate publisher headline so
+                // the article counter/summary callback cannot reintroduce it.
+                const extractedText = (content.innerText || '').trim();
+                if (extractedText.length < 250) return { success: false, imageURL: metadataImageURL };
                 const author = document.querySelector('[rel="author"], [itemprop="author"]')?.innerText || '';
                 const rawDate = document.querySelector('time')?.getAttribute('datetime')
                     || document.querySelector('meta[property="article:published_time"]')?.content || '';
