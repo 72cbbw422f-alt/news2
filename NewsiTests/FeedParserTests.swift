@@ -2486,7 +2486,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         webView.navigationDelegate = nil
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
         webView.navigationDelegate = self
-        try await withCheckedThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
             timeoutTask?.cancel()
             timeoutTask = Task { [weak self] in
