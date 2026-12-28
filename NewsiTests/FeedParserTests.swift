@@ -2650,7 +2650,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <script>
           setTimeout(() => {
             const article = document.querySelector('article');
-            article.insertAdjacentHTML('beforeend', (try! JSONSerialization.data(withJSONObject: delayedParagraphs).base64EncodedString().debugDescription));
+            article.insertAdjacentHTML('beforeend', (String(data: try! JSONSerialization.data(withJSONObject: delayedParagraphs), encoding: .utf8)!));
           }, 900);
         </script></body></html>
         """
