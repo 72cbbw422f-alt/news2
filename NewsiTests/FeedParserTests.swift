@@ -2511,6 +2511,8 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         continuation = nil
         timeoutTask?.cancel()
         timeoutTask = nil
+        retryTask?.cancel()
+        retryTask = nil
         switch result {
         case .success(let value):
             pending.resume(returning: value)
@@ -2519,15 +2521,36 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         }
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        webView.evaluateJavaScript(ArticleExtractionScript.source) { [weak self] result, error in
+    private var extractionAttemptCount = 0
+    private var retryTask: Task<Void, Never>?
+
+    private func attemptExtraction(in webView: WKWebView) {
+        extractionAttemptCount += 1
+        webView.evaluateJavaScript(ArticleExtractionScript.source) { [weak self, weak webView] result, error in
             guard let self else { return }
-            if let error {
-                self.finish(.failure(error))
-            } else {
-                self.finish(.success(result as? [String: Any] ?? [:]))
+            if error == nil, let payload = result as? [String: Any],
+               payload["success"] as? Bool == true {
+                self.finish(.success(payload))
+                return
+            }
+            let delays: [UInt64] = [700_000_000, 1_400_000_000, 2_200_000_000]
+            let index = self.extractionAttemptCount - 1
+            guard index < delays.count else {
+                self.finish(.success(result as? [String: Any] ?? ["success": false]))
+                return
+            }
+            self.retryTask = Task { [weak self, weak webView] in
+                try? await Task.sleep(nanoseconds: delays[index])
+                guard !Task.isCancelled, let self, let webView,
+                      self.continuation != nil else { return }
+                self.attemptExtraction(in: webView)
             }
         }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard extractionAttemptCount == 0 else { return }
+        attemptExtraction(in: webView)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -2618,6 +2641,22 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         let jsonResult = try await runner.evaluate(html: jsonHTML)
         XCTAssertEqual(jsonResult["success"] as? Bool, true)
         XCTAssertTrue((jsonResult["articleText"] as? String ?? "").contains("fullständiga artikeltext"))
+
+        // Simulate a publisher that inserts the article body after navigation finishes.
+        let delayedParagraphs = Array(repeating: "<p>Den fullständiga artikeln laddades in efter att grunddokumentet redan var färdigt. Innehållet beskriver bakgrund, beslut och konsekvenser för läsarna.</p>", count: 3).joined()
+        let delayedHTML = """
+        <html><head><title>Fördröjd artikel</title></head>
+        <body><article><h1>Fördröjd artikel</h1></article>
+        <script>
+          setTimeout(() => {
+            const article = document.querySelector('article');
+            article.insertAdjacentHTML('beforeend', (try! JSONSerialization.data(withJSONObject: delayedParagraphs).base64EncodedString().debugDescription));
+          }, 900);
+        </script></body></html>
+        """
+        let delayedResult = try await runner.evaluate(html: delayedHTML)
+        XCTAssertEqual(delayedResult["success"] as? Bool, true)
+        XCTAssertTrue((delayedResult["articleText"] as? String ?? "").contains("laddades in efter"))
 
         let blockedHTML = """
         <html><head><title>Just a moment</title></head>
