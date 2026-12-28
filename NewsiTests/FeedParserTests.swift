@@ -2485,6 +2485,9 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         // navigated WKWebView made the simulator fixture sequence flaky.
         webView.stopLoading()
         webView.navigationDelegate = nil
+        retryTask?.cancel()
+        retryTask = nil
+        extractionAttemptCount = 0
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
         webView.navigationDelegate = self
         return try await withCheckedThrowingContinuation { continuation in
@@ -2644,13 +2647,17 @@ final class ArticleExtractionFixtureTests: XCTestCase {
 
         // Simulate a publisher that inserts the article body after navigation finishes.
         let delayedParagraphs = Array(repeating: "<p>Den fullständiga artikeln laddades in efter att grunddokumentet redan var färdigt. Innehållet beskriver bakgrund, beslut och konsekvenser för läsarna.</p>", count: 3).joined()
+        let delayedParagraphsJSON = String(
+            data: try JSONSerialization.data(withJSONObject: delayedParagraphs, options: [.fragmentsAllowed]),
+            encoding: .utf8
+        )!
         let delayedHTML = """
         <html><head><title>Fördröjd artikel</title></head>
         <body><article><h1>Fördröjd artikel</h1></article>
         <script>
           setTimeout(() => {
             const article = document.querySelector('article');
-            article.insertAdjacentHTML('beforeend', (String(data: try! JSONSerialization.data(withJSONObject: delayedParagraphs), encoding: .utf8)!));
+            article.insertAdjacentHTML('beforeend', \\(delayedParagraphsJSON));
           }, 900);
         </script></body></html>
         """
