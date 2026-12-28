@@ -866,7 +866,7 @@ private struct ArticleReaderView: View {
     @State private var extractedArticleText = ""
     @State private var textScale: CGFloat = 1.0
     @State private var readerPresentation: ReaderPresentation?
-    @State private var showSummary = false
+    @State private var showSummary = true
     let article: NewsArticle
 
     private var currentArticle: NewsArticle {
@@ -883,8 +883,10 @@ private struct ArticleReaderView: View {
                 },
                 onExtractionResult: { succeeded in
                     extractionSucceeded = succeeded
-                    if !succeeded {
-                        withAnimation(.easeInOut(duration: 0.2)) { showSummary = true }
+                    // Keep the RSS summary visible while the publisher page loads and
+                    // extraction runs. Replace it only after a clean reader document is ready.
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showSummary = !succeeded
                     }
                 },
                 onImageFound: { imageURL in
