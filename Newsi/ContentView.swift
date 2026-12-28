@@ -1573,7 +1573,8 @@ private struct ArticleWebReader: UIViewRepresentable {
         private let onExtractionResult: (Bool) -> Void
         private let onImageFound: (URL) -> Void
         private let onArticleText: (String) -> Void
-        private var attemptedExtraction = false
+        private var extractionAttemptCount = 0
+        private var extractionRetryWorkItem: DispatchWorkItem?
         private var readerDocumentReady = false
         private var loadingTimeout: DispatchWorkItem?
         private var hasReportedResult = false
@@ -1606,6 +1607,8 @@ private struct ArticleWebReader: UIViewRepresentable {
         func cancelLoading() {
             isCancelled = true
             hasReportedResult = true
+            extractionRetryWorkItem?.cancel()
+            extractionRetryWorkItem = nil
             loadingTimeout?.cancel()
             loadingTimeout = nil
         }
@@ -1647,41 +1650,63 @@ private struct ArticleWebReader: UIViewRepresentable {
             onOpenLink(destination)
         }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard !attemptedExtraction, !hasReportedResult else { return }
-            attemptedExtraction = true
+        private func attemptArticleExtraction(in webView: WKWebView) {
+            guard !hasReportedResult, !isCancelled else { return }
+            extractionAttemptCount += 1
             let extractionScript = ArticleExtractionScript.source
-            // Mozilla Readability is bundled locally. It is not fetched from a CDN
-            // and therefore does not depend on the publisher allowing remote scripts.
+            // Mozilla Readability is bundled locally. It is not fetched from a CDN.
             let readabilitySource = Bundle.main.url(forResource: "Readability", withExtension: "js")
                 .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
             webView.evaluateJavaScript(readabilitySource + "\n" + extractionScript) { [weak self, weak webView] result, error in
                 DispatchQueue.main.async {
-                    guard let self, !self.hasReportedResult else { return }
+                    guard let self, !self.hasReportedResult, !self.isCancelled else { return }
                     let payload = result as? [String: Any]
                     let succeeded = (payload?["success"] as? Bool) == true && error == nil
-                    self.readerDocumentReady = succeeded
-                    if succeeded, let articleText = payload?["articleText"] as? String, articleText.count >= 250 {
-                        self.onArticleText(articleText)
-                    }
-                    // Publisher artwork is useful even when article extraction falls back.
                     if error == nil, let rawImage = payload?["imageURL"] as? String,
                        let imageURL = URL(string: rawImage),
                        let scheme = imageURL.scheme?.lowercased(),
                        ["http", "https"].contains(scheme), imageURL.host != nil {
                         self.onImageFound(imageURL)
                     }
-                    if let webView {
-                        if succeeded {
+                    if succeeded, let articleText = payload?["articleText"] as? String, articleText.count >= 250 {
+                        self.readerDocumentReady = true
+                        self.onArticleText(articleText)
+                        if let webView {
                             self.updateTextScale(self.currentTextScale, in: webView)
                             webView.isHidden = false
-                        } else {
-                            webView.isHidden = true
                         }
+                        self.extractionRetryWorkItem?.cancel()
+                        self.extractionRetryWorkItem = nil
+                        self.finishExtraction(true)
+                        return
                     }
-                    self.finishExtraction(succeeded)
+
+                    // Some publishers hydrate the article body after navigation finishes.
+                    // Retry a bounded number of times; the RSS summary stays visible until
+                    // a successful extraction or the existing overall timeout.
+                    let retryDelays: [TimeInterval] = [0.7, 1.4, 2.2]
+                    let retryIndex = self.extractionAttemptCount - 1
+                    guard retryIndex < retryDelays.count else {
+                        self.readerDocumentReady = false
+                        webView?.isHidden = true
+                        self.finishExtraction(false)
+                        return
+                    }
+                    let work = DispatchWorkItem { [weak self, weak webView] in
+                        guard let self, let webView,
+                              !self.hasReportedResult, !self.isCancelled else { return }
+                        self.attemptArticleExtraction(in: webView)
+                    }
+                    self.extractionRetryWorkItem?.cancel()
+                    self.extractionRetryWorkItem = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + retryDelays[retryIndex], execute: work)
                 }
             }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard extractionAttemptCount == 0, !hasReportedResult else { return }
+            attemptArticleExtraction(in: webView)
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
