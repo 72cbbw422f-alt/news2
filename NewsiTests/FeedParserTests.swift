@@ -2657,7 +2657,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <script>
           setTimeout(() => {
             const article = document.querySelector('article');
-            article.insertAdjacentHTML('beforeend', \\(delayedParagraphsJSON));
+            article.insertAdjacentHTML('beforeend', \(delayedParagraphsJSON));
           }, 900);
         </script></body></html>
         """
