@@ -1599,6 +1599,8 @@ private struct ArticleWebReader: UIViewRepresentable {
         private func finishExtraction(_ succeeded: Bool) {
             guard !hasReportedResult else { return }
             hasReportedResult = true
+            extractionRetryWorkItem?.cancel()
+            extractionRetryWorkItem = nil
             loadingTimeout?.cancel()
             loadingTimeout = nil
             onExtractionResult(succeeded)
