@@ -10,18 +10,17 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       package_ipa:
-        description: "Build and upload an unsigned IPA (only after manual QA approval)"
+        description: "Build an unsigned iPhone IPA for signing with FlareStore"
         required: false
         type: boolean
         default: false
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - name: Check out repository
@@ -52,6 +51,34 @@ jobs:
           echo "Unable to install the iOS Simulator runtime after three attempts."
           exit 1
 
+      - name: Validate embedded article-reader JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+
+          source = Path("Newsi/ContentView.swift").read_text(encoding="utf-8")
+          opening = 'static let source = #"""'
+          closing = '"""#'
+          if opening not in source:
+              raise SystemExit("Could not locate the embedded article extraction script.")
+          script_start = source.index(opening) + len(opening)
+          script_end = source.index(closing, script_start)
+          script = source[script_start:script_end].strip()
+          readability = Path("Newsi/Readability.js")
+          if not readability.is_file():
+              raise SystemExit("Bundled Mozilla Readability.js is missing.")
+          combined = Path(os.environ["RUNNER_TEMP"]) / "newsi-combined-reader.js"
+          combined.write_text(readability.read_text(encoding="utf-8") + chr(10) + script, encoding="utf-8")
+          output = Path(os.environ["RUNNER_TEMP"]) / "newsi-article-extraction.js"
+          output.write_text(script, encoding="utf-8")
+          PY
+          node --check Newsi/Readability.js
+          node --check "$RUNNER_TEMP/newsi-article-extraction.js"
+          node --check "$RUNNER_TEMP/newsi-combined-reader.js"
+
       - name: Run unit tests
         run: |
           set -euo pipefail
@@ -79,7 +106,7 @@ jobs:
 
   release-build:
     needs: build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -99,7 +126,7 @@ jobs:
   package-iphone:
     if: github.event_name == 'workflow_dispatch' && inputs.package_ipa == true
     needs: [build, release-build]
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -127,11 +154,19 @@ jobs:
           cd "$RUNNER_TEMP/ipa"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/Newsi-unsigned.ipa" Payload
           test -s "$GITHUB_WORKSPACE/Newsi-unsigned.ipa"
+          /usr/bin/unzip -t "$GITHUB_WORKSPACE/Newsi-unsigned.ipa"
+
+          INFO_PLIST="$APP_PATH/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$INFO_PLIST")
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$INFO_PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$INFO_PLIST")
+          test "$BUNDLE_ID" = "se.newsi.app"
+          echo "Prepared FlareStore input: bundle=$BUNDLE_ID version=$VERSION build=$BUILD"
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Newsi-unsigned-IPA
+          name: Newsi-FlareStore-Unsigned-IPA
           path: Newsi-unsigned.ipa
           if-no-files-found: error
           retention-days: 14

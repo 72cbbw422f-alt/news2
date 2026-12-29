@@ -1270,7 +1270,17 @@ private enum OPMLExporter {
     }
 
     private static func escape(_ value: String) -> String {
-        value
+        // XML 1.0 forbids most C0 control characters. Strip them before
+        // escaping markup characters so one unusual publisher title cannot
+        // make the entire OPML export unparsable.
+        let xmlSafe = String(String.UnicodeScalarView(value.unicodeScalars.filter { scalar in
+            let code = scalar.value
+            return code == 0x9 || code == 0xA || code == 0xD
+                || (0x20...0xD7FF).contains(code)
+                || (0xE000...0xFFFD).contains(code)
+                || (0x10000...0x10FFFF).contains(code)
+        }))
+        return xmlSafe
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
