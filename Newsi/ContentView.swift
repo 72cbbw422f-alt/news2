@@ -580,12 +580,20 @@ struct ContentView: View {
         }
          .refreshable { await store.refresh() }
         .scrollPosition(id: $timelinePositionID, anchor: .top)
-         .onChange(of: timelinePositionID) { _, newValue in
-            guard let newValue else { return }
-            // Persist the explicit top sentinel as well as article anchors.
-            // Otherwise a deliberate return to the top is lost on next launch.
-            guard newValue == "newsi-list-top" || articles.contains(where: { $0.id == newValue }) else { return }
-            UserDefaults.standard.set(newValue, forKey: activeTimelineScopeKey)
+         .task(id: timelinePositionID) {
+            // scrollPosition can publish many intermediate anchors during a
+            // single drag. Persist only after scrolling has settled; writing
+            // UserDefaults for every anchor needlessly adds work to the
+            // scrolling transaction and can contribute to visible stutter.
+            guard let positionID = timelinePositionID,
+                  positionID == "newsi-list-top" || articles.contains(where: { $0.id == positionID }) else { return }
+            do {
+                try await Task.sleep(nanoseconds: 450_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, timelinePositionID == positionID else { return }
+            UserDefaults.standard.set(positionID, forKey: activeTimelineScopeKey)
         }
         .onChange(of: timelineScopeKey) { _, key in
             activeTimelineScopeKey = key
