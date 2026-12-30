@@ -1735,13 +1735,16 @@ private struct ArticleWebReader: UIViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             // Ignore late delegate callbacks after SwiftUI has dismissed the reader.
             guard !isCancelled else { return }
-            // WebKit can terminate after the reader was already displayed, for example
-            // under memory pressure. Hide the now-empty view and switch to RSS fallback
-            // even though the initial extraction result was previously reported.
+            // A process exit invalidates any pending extraction callback or retry.
+            // Mark the coordinator terminal before reporting fallback so an already
+            // queued JavaScript completion cannot switch the reader back to a dead view.
             readerDocumentReady = false
             webView.isHidden = true
+            extractionRetryWorkItem?.cancel()
+            extractionRetryWorkItem = nil
             loadingTimeout?.cancel()
             loadingTimeout = nil
+            hasReportedResult = true
             onExtractionResult(false)
         }
     }
