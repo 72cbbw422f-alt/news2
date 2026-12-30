@@ -2480,6 +2480,11 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         }
     }
 
+    // Reuse one WebKit process pool across fresh fixture views. Creating a new
+    // process pool for every local HTML fixture can spawn several short-lived
+    // WebContent processes in a single test and intermittently starve later
+    // evaluateJavaScript calls on CI simulators.
+    private let processPool = WKProcessPool()
     private var webView: WKWebView
     private var continuation: CheckedContinuation<[String: Any], Error>?
     private var timeoutTask: Task<Void, Never>?
@@ -2488,7 +2493,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     override init() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.processPool = WKProcessPool()
+        configuration.processPool = processPool
         webView = WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
             configuration: configuration
@@ -2500,7 +2505,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     private func makeWebView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.processPool = WKProcessPool()
+        configuration.processPool = processPool
         return WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
             configuration: configuration
