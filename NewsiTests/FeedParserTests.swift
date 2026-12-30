@@ -2471,13 +2471,30 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         case webContentProcessTerminated
     }
 
-    private var webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
+    private var webView: WKWebView
     private var continuation: CheckedContinuation<[String: Any], Error>?
     private var timeoutTask: Task<Void, Never>?
 
     override init() {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.processPool = WKProcessPool()
+        webView = WKWebView(
+            frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
+            configuration: configuration
+        )
         super.init()
         webView.navigationDelegate = self
+    }
+
+    private func makeWebView() -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.processPool = WKProcessPool()
+        return WKWebView(
+            frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
+            configuration: configuration
+        )
     }
 
     func evaluate(html: String) async throws -> [String: Any] {
@@ -2488,7 +2505,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         retryTask?.cancel()
         retryTask = nil
         extractionAttemptCount = 0
-        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 768))
+        webView = makeWebView()
         webView.navigationDelegate = self
         return try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
