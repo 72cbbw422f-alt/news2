@@ -580,12 +580,20 @@ struct ContentView: View {
         }
          .refreshable { await store.refresh() }
         .scrollPosition(id: $timelinePositionID, anchor: .top)
-         .onChange(of: timelinePositionID) { _, newValue in
-            guard let newValue else { return }
-            // Persist the explicit top sentinel as well as article anchors.
-            // Otherwise a deliberate return to the top is lost on next launch.
-            guard newValue == "newsi-list-top" || articles.contains(where: { $0.id == newValue }) else { return }
-            UserDefaults.standard.set(newValue, forKey: activeTimelineScopeKey)
+         .task(id: timelinePositionID) {
+            // scrollPosition can publish many intermediate anchors during a
+            // single drag. Persist only after scrolling has settled; writing
+            // UserDefaults for every anchor needlessly adds work to the
+            // scrolling transaction and can contribute to visible stutter.
+            guard let positionID = timelinePositionID,
+                  positionID == "newsi-list-top" || articles.contains(where: { $0.id == positionID }) else { return }
+            do {
+                try await Task.sleep(nanoseconds: 450_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, timelinePositionID == positionID else { return }
+            UserDefaults.standard.set(positionID, forKey: activeTimelineScopeKey)
         }
         .onChange(of: timelineScopeKey) { _, key in
             activeTimelineScopeKey = key
@@ -626,7 +634,12 @@ struct ContentView: View {
                 UserDefaults.standard.set("newsi-list-top", forKey: activeTimelineScopeKey)
                 targetID = "newsi-list-top"
             case .savedPosition:
-                targetID = timelinePositionID
+                // Read the persisted anchor for this exact feed/category/tab.
+                // The live scroll binding may have changed while the menu was open,
+                // so it is not a reliable source for the saved destination.
+                let savedPosition = UserDefaults.standard.string(forKey: activeTimelineScopeKey)
+                    ?? UserDefaults.standard.string(forKey: "newsi.timeline.position.v1")
+                targetID = validatedTimelinePosition(savedPosition: savedPosition, in: articles)
             case .today:
                 targetID = articles.first(where: { Calendar.current.isDateInToday($0.publishedAt) })?.id
                 // Keep the visible position, the unread-new counter and the
@@ -1722,13 +1735,16 @@ private struct ArticleWebReader: UIViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             // Ignore late delegate callbacks after SwiftUI has dismissed the reader.
             guard !isCancelled else { return }
-            // WebKit can terminate after the reader was already displayed, for example
-            // under memory pressure. Hide the now-empty view and switch to RSS fallback
-            // even though the initial extraction result was previously reported.
+            // A process exit invalidates any pending extraction callback or retry.
+            // Mark the coordinator terminal before reporting fallback so an already
+            // queued JavaScript completion cannot switch the reader back to a dead view.
             readerDocumentReady = false
             webView.isHidden = true
+            extractionRetryWorkItem?.cancel()
+            extractionRetryWorkItem = nil
             loadingTimeout?.cancel()
             loadingTimeout = nil
+            hasReportedResult = true
             onExtractionResult(false)
         }
     }
