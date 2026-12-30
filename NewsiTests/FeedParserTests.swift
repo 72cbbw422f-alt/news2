@@ -1305,7 +1305,7 @@ final class FeedParserTests: XCTestCase {
             publishedAt: Date(timeIntervalSince1970: 1_800_000_000), imageURL: nil
         )
         XCTAssertTrue(store.merge([newer, older]))
-        XCTAssertEqual(store.articles.map(\\.id), ["feed|newer", "feed|older"])
+        XCTAssertEqual(store.articles.map(\.id), ["feed|newer", "feed|older"])
 
         let correctedOlder = NewsArticle(
             id: older.id, title: older.title, summary: "Updated summary",
@@ -1313,7 +1313,7 @@ final class FeedParserTests: XCTestCase {
             publishedAt: Date(timeIntervalSince1970: 1_900_000_000), imageURL: older.imageURL
         )
         XCTAssertTrue(store.merge([correctedOlder, newer]))
-        XCTAssertEqual(store.articles.map(\\.id), ["feed|newer", "feed|older"],
+        XCTAssertEqual(store.articles.map(\.id), ["feed|newer", "feed|older"],
                        "A publisher date correction must not move an existing card during refresh.")
         XCTAssertEqual(store.articles.first(where: { $0.id == older.id })?.summary, "Updated summary")
     }
