@@ -634,7 +634,12 @@ struct ContentView: View {
                 UserDefaults.standard.set("newsi-list-top", forKey: activeTimelineScopeKey)
                 targetID = "newsi-list-top"
             case .savedPosition:
-                targetID = timelinePositionID
+                // Read the persisted anchor for this exact feed/category/tab.
+                // The live scroll binding may have changed while the menu was open,
+                // so it is not a reliable source for the saved destination.
+                let savedPosition = UserDefaults.standard.string(forKey: activeTimelineScopeKey)
+                    ?? UserDefaults.standard.string(forKey: "newsi.timeline.position.v1")
+                targetID = validatedTimelinePosition(savedPosition: savedPosition, in: articles)
             case .today:
                 targetID = articles.first(where: { Calendar.current.isDateInToday($0.publishedAt) })?.id
                 // Keep the visible position, the unread-new counter and the
