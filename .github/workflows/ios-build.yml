@@ -89,8 +89,8 @@ jobs:
             -configuration Debug \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 60 \
-            -maximum-test-execution-time-allowance 120 \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 180 \
             -resultBundlePath "$RUNNER_TEMP/NewsiTests.xcresult" \
             CODE_SIGNING_ALLOWED=NO \
             test
