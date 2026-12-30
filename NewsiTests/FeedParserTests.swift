@@ -2466,14 +2466,24 @@ final class FeedParserTests: XCTestCase {
 
 @MainActor
 private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelegate {
-    private enum FixtureError: Error {
-        case timedOut
-        case webContentProcessTerminated
+    private enum FixtureError: LocalizedError {
+        case timedOut(String)
+        case webContentProcessTerminated(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .timedOut(let fixture):
+                return "Timed out while extracting article fixture: \(fixture)"
+            case .webContentProcessTerminated(let fixture):
+                return "WebKit content process terminated during article fixture: \(fixture)"
+            }
+        }
     }
 
     private var webView: WKWebView
     private var continuation: CheckedContinuation<[String: Any], Error>?
     private var timeoutTask: Task<Void, Never>?
+    private var currentFixture = ""
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -2497,7 +2507,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         )
     }
 
-    func evaluate(html: String) async throws -> [String: Any] {
+    func evaluate(html: String, fixture: String) async throws -> [String: Any] {
         // Use a fresh, non-zero-sized WebKit view for every fixture. Reusing a
         // navigated WKWebView made the simulator fixture sequence flaky.
         webView.stopLoading()
@@ -2505,6 +2515,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         retryTask?.cancel()
         retryTask = nil
         extractionAttemptCount = 0
+        currentFixture = fixture
         webView = makeWebView()
         webView.navigationDelegate = self
         return try await withCheckedThrowingContinuation { continuation in
@@ -2519,8 +2530,10 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
                 guard let self, let pending = self.continuation else { return }
                 self.continuation = nil
                 self.timeoutTask = nil
+                self.retryTask?.cancel()
+                self.retryTask = nil
                 self.webView.stopLoading()
-                pending.resume(throwing: FixtureError.timedOut)
+                pending.resume(throwing: FixtureError.timedOut(fixture))
             }
             webView.loadHTMLString(html, baseURL: URL(string: "https://publisher.example/article"))
         }
@@ -2585,7 +2598,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
         // A simulator WebKit content-process exit otherwise leaves the checked
         // continuation pending until the full fixture timeout, obscuring the
         // actual failure and making the entire suite appear hung.
-        finish(.failure(FixtureError.webContentProcessTerminated))
+        finish(.failure(FixtureError.webContentProcessTerminated(currentFixture)))
     }
 }
 
@@ -2603,7 +2616,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <div role="dialog">Annonsdialog</div>
         </article></body></html>
         """
-        let domResult = try await runner.evaluate(html: domHTML)
+        let domResult = try await runner.evaluate(html: domHTML, fixture: "DOM article extraction")
         XCTAssertEqual(domResult["success"] as? Bool, true)
         XCTAssertEqual(domResult["imageURL"] as? String, "https://publisher.example/images/article.jpg")
         let extractedText = domResult["articleText"] as? String ?? ""
@@ -2637,7 +2650,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
           </main>
         </body></html>
         """
-        let publisherResult = try await runner.evaluate(html: publisherHTML)
+        let publisherResult = try await runner.evaluate(html: publisherHTML, fixture: "publisher layout extraction")
         XCTAssertEqual(publisherResult["success"] as? Bool, true)
         let publisherText = publisherResult["articleText"] as? String ?? ""
         XCTAssertTrue(publisherText.contains("Kommunen presenterar ett omfattande förslag"))
@@ -2658,7 +2671,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <script type="application/ld+json">\(json)</script></head>
         <body><article><h1>Metadataartikel</h1><p>Kort ingress.</p></article></body></html>
         """
-        let jsonResult = try await runner.evaluate(html: jsonHTML)
+        let jsonResult = try await runner.evaluate(html: jsonHTML, fixture: "JSON-LD extraction")
         XCTAssertEqual(jsonResult["success"] as? Bool, true)
         XCTAssertTrue((jsonResult["articleText"] as? String ?? "").contains("fullständiga artikeltext"))
 
@@ -2678,7 +2691,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
           }, 900);
         </script></body></html>
         """
-        let delayedResult = try await runner.evaluate(html: delayedHTML)
+        let delayedResult = try await runner.evaluate(html: delayedHTML, fixture: "delayed hydration extraction")
         XCTAssertEqual(delayedResult["success"] as? Bool, true)
         XCTAssertTrue((delayedResult["articleText"] as? String ?? "").contains("laddades in efter"))
 
@@ -2686,7 +2699,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <html><head><title>Just a moment</title></head>
         <body><main><p>Verify you are human. Checking your browser before accessing this website.</p>\(paragraphs)</main></body></html>
         """
-        let blockedResult = try await runner.evaluate(html: blockedHTML)
+        let blockedResult = try await runner.evaluate(html: blockedHTML, fixture: "bot/security interstitial")
         XCTAssertEqual(blockedResult["success"] as? Bool, false)
 
         // TechRadar and other publishers can replace the article with an
@@ -2701,7 +2714,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
           <p>techradar@error-report.com</p>
         </main></body></html>
         """
-        let antiAdblockResult = try await runner.evaluate(html: antiAdblockHTML)
+        let antiAdblockResult = try await runner.evaluate(html: antiAdblockHTML, fixture: "anti-adblock interstitial")
         XCTAssertEqual(antiAdblockResult["success"] as? Bool, false)
 
         // A publisher may wrap every character in a separate span. That DOM
@@ -2714,7 +2727,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <html><head><title>Fragmenterad artikel</title></head>
         <body><article>\(fragmentedCharacters)</article></body></html>
         """
-        let fragmentedResult = try await runner.evaluate(html: fragmentedHTML)
+        let fragmentedResult = try await runner.evaluate(html: fragmentedHTML, fixture: "fragmented-character markup")
         XCTAssertEqual(fragmentedResult["success"] as? Bool, false)
     }
 }
