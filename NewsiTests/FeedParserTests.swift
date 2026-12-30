@@ -1415,6 +1415,8 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(store.articles.first?.id, original.id)
         XCTAssertEqual(store.articles.first?.source, original.source)
         XCTAssertEqual(store.articles.first?.title, syndicated.title)
+        XCTAssertEqual(store.articles.first?.publishedAt, original.publishedAt,
+                       "A syndicated refresh must not change the retained article's timeline position.")
         XCTAssertEqual(store.articles.first?.imageURL, syndicated.imageURL)
         XCTAssertTrue(store.articles.first?.isRead == true)
         XCTAssertTrue(store.articles.first?.isSaved == true)
