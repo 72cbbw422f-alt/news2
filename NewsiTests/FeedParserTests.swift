@@ -1292,6 +1292,33 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    func testMergePreservesExistingTimelineOrderWhenPublisherChangesPublicationDate() {
+        let store = makeIsolatedStore()
+        let older = NewsArticle(
+            id: "feed|older", title: "Older story", summary: "Original",
+            link: URL(string: "https://example.com/older")!, source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 1_700_000_000), imageURL: nil
+        )
+        let newer = NewsArticle(
+            id: "feed|newer", title: "Newer story", summary: "Original",
+            link: URL(string: "https://example.com/newer")!, source: "Example",
+            publishedAt: Date(timeIntervalSince1970: 1_800_000_000), imageURL: nil
+        )
+        XCTAssertTrue(store.merge([newer, older]))
+        XCTAssertEqual(store.articles.map(\.id), ["feed|newer", "feed|older"])
+
+        let correctedOlder = NewsArticle(
+            id: older.id, title: older.title, summary: "Updated summary",
+            link: older.link, source: older.source,
+            publishedAt: Date(timeIntervalSince1970: 1_900_000_000), imageURL: older.imageURL
+        )
+        XCTAssertTrue(store.merge([correctedOlder, newer]))
+        XCTAssertEqual(store.articles.map(\.id), ["feed|newer", "feed|older"],
+                       "A publisher date correction must not move an existing card during refresh.")
+        XCTAssertEqual(store.articles.first(where: { $0.id == older.id })?.summary, "Updated summary")
+    }
+
+    @MainActor
     func testMergeUsesStableOrderForArticlesWithSamePublicationDate() {
         let store = makeIsolatedStore()
         let date = Date(timeIntervalSince1970: 1_800_000_000)
@@ -1388,6 +1415,8 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(store.articles.first?.id, original.id)
         XCTAssertEqual(store.articles.first?.source, original.source)
         XCTAssertEqual(store.articles.first?.title, syndicated.title)
+        XCTAssertEqual(store.articles.first?.publishedAt, original.publishedAt,
+                       "A syndicated refresh must not change the retained article's timeline position.")
         XCTAssertEqual(store.articles.first?.imageURL, syndicated.imageURL)
         XCTAssertTrue(store.articles.first?.isRead == true)
         XCTAssertTrue(store.articles.first?.isSaved == true)
