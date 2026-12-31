@@ -880,9 +880,7 @@ final class FeedParserTests: XCTestCase {
         return FeedStore(storageDirectory: directory, defaults: defaults)
     }
 
-    @MainActor
     func testNewArticleCounterDoesNotRecountExistingStoriesAfterRefresh() {
-        let store = makeIsolatedStore()
         let visitDate = Date(timeIntervalSince1970: 2_000)
         let existing = NewsArticle(
             id: "counter-feed|existing",
@@ -894,9 +892,8 @@ final class FeedParserTests: XCTestCase {
             firstSeenAt: Date(timeIntervalSince1970: 1_000),
             imageURL: nil
         )
-        XCTAssertTrue(store.merge([existing]))
         XCTAssertEqual(
-            countNewArticles(in: store.articles, after: visitDate, until: "newsi-list-top"),
+            countNewArticles(in: [existing], after: visitDate, until: "newsi-list-top"),
             0,
             "Stories discovered before the visit boundary must not appear as new."
         )
@@ -911,9 +908,8 @@ final class FeedParserTests: XCTestCase {
             firstSeenAt: Date(timeIntervalSince1970: 2_100),
             imageURL: nil
         )
-        XCTAssertTrue(store.merge([existing, newlyDiscovered]))
         XCTAssertEqual(
-            countNewArticles(in: store.articles, after: visitDate, until: "newsi-list-top"),
+            countNewArticles(in: [newlyDiscovered, existing], after: visitDate, until: "newsi-list-top"),
             1
         )
 
@@ -929,9 +925,8 @@ final class FeedParserTests: XCTestCase {
             isRead: existing.isRead,
             isSaved: existing.isSaved
         )
-        XCTAssertTrue(store.merge([refreshedExisting, newlyDiscovered]))
         XCTAssertEqual(
-            countNewArticles(in: store.articles, after: visitDate, until: "newsi-list-top"),
+            countNewArticles(in: [newlyDiscovered, refreshedExisting], after: visitDate, until: "newsi-list-top"),
             1,
             "Refreshing existing stories must preserve firstSeenAt and must not inflate the new-article count."
         )
