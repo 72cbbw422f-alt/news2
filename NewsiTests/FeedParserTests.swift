@@ -891,8 +891,8 @@ final class FeedParserTests: XCTestCase {
             link: URL(string: "https://example.com/counter-existing")!,
             source: "Counter",
             publishedAt: Date(timeIntervalSince1970: 1_500),
-            imageURL: nil,
-            firstSeenAt: Date(timeIntervalSince1970: 1_000)
+            firstSeenAt: Date(timeIntervalSince1970: 1_000),
+            imageURL: nil
         )
         XCTAssertTrue(store.merge([existing]))
         XCTAssertEqual(
@@ -908,8 +908,8 @@ final class FeedParserTests: XCTestCase {
             link: URL(string: "https://example.com/counter-new")!,
             source: "Counter",
             publishedAt: Date(timeIntervalSince1970: 2_100),
-            imageURL: nil,
-            firstSeenAt: Date(timeIntervalSince1970: 2_100)
+            firstSeenAt: Date(timeIntervalSince1970: 2_100),
+            imageURL: nil
         )
         XCTAssertTrue(store.merge([existing, newlyDiscovered]))
         XCTAssertEqual(
