@@ -40,6 +40,20 @@ private actor FeedRefreshGate {
 final class FeedParserTests: XCTestCase {
     private let feedURL = URL(string: "https://example.com/feed.xml")!
 
+    func testInitialVisitBaselineIsCreatedAfterFirstLoadOnlyWhenMissing() {
+        let completedAt = Date(timeIntervalSince1970: 2_000)
+        XCTAssertEqual(
+            initialVisitBaseline(existingVisit: nil, completedAt: completedAt),
+            completedAt
+        )
+        XCTAssertNil(
+            initialVisitBaseline(
+                existingVisit: Date(timeIntervalSince1970: 1_000),
+                completedAt: completedAt
+            )
+        )
+    }
+
     func testUnreadArticleCountMatchesReadStateRatherThanDiscoveryDate() {
         var readOld = makeArticle(id: "read-old", firstSeenAt: Date(timeIntervalSince1970: 900))
         readOld.isRead = true

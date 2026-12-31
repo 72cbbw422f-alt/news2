@@ -23,6 +23,12 @@ func countUnreadArticles(in articles: [NewsArticle]) -> Int {
     }
 }
 
+/// Establishes a first-install visit boundary only when no prior app visit exists.
+/// The caller should pass the completion time of the initial feed load.
+func initialVisitBaseline(existingVisit: Date?, completedAt: Date) -> Date? {
+    existingVisit == nil ? completedAt : nil
+}
+
 /// Counts newly discovered articles from the current timeline anchor onward.
 /// At the top, all new articles remain; the count falls as the reader passes them.
 func countNewArticles(in articles: [NewsArticle], after visitDate: Date, until positionID: String?) -> Int {
@@ -308,6 +314,15 @@ struct ContentView: View {
             // Keep the XCTest host isolated from live RSS/network activity.
             guard ProcessInfo.processInfo.environment["NEWSI_DISABLE_STARTUP_REFRESH"] != "1" else { return }
             await store.refreshIfStale()
+
+            // On a fresh install there is no previous visit boundary. Establish
+            // it after the first feed load so the initial catalogue is not
+            // incorrectly presented as newly arrived articles.
+            let existingVisit = UserDefaults.standard.object(forKey: appVisitTimestampKey) as? Date
+            if let baseline = initialVisitBaseline(existingVisit: existingVisit, completedAt: Date()) {
+                UserDefaults.standard.set(baseline, forKey: appVisitTimestampKey)
+                previousAppVisitAt = baseline
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
