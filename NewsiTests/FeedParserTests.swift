@@ -917,8 +917,18 @@ final class FeedParserTests: XCTestCase {
             1
         )
 
-        var refreshedExisting = existing
-        refreshedExisting.title = "Updated existing headline"
+        let refreshedExisting = NewsArticle(
+            id: existing.id,
+            title: "Updated existing headline",
+            summary: existing.summary,
+            link: existing.link,
+            source: existing.source,
+            publishedAt: existing.publishedAt,
+            firstSeenAt: existing.firstSeenAt,
+            imageURL: existing.imageURL,
+            isRead: existing.isRead,
+            isSaved: existing.isSaved
+        )
         XCTAssertTrue(store.merge([refreshedExisting, newlyDiscovered]))
         XCTAssertEqual(
             countNewArticles(in: store.articles, after: visitDate, until: "newsi-list-top"),
