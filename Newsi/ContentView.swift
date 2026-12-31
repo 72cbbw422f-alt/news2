@@ -595,11 +595,11 @@ struct ContentView: View {
         }
          .refreshable { await store.refresh() }
         .scrollPosition(id: $timelinePositionID, anchor: .top)
-         .task(id: timelinePositionID) {
-            // scrollPosition can publish many intermediate anchors during a
-            // single drag. Persist only after scrolling has settled; writing
-            // UserDefaults for every anchor needlessly adds work to the
-            // scrolling transaction and can contribute to visible stutter.
+         .task(id: "\(timelineScopeKey)|\(timelinePositionID ?? \"__no-position__\")") {
+            // A scroll anchor is meaningful only inside its feed/category/tab.
+            // Include the scope in the task identity so a scope switch cancels
+            // any pending write from the previous timeline.
+            let scopeKey = timelineScopeKey
             guard let positionID = timelinePositionID,
                   positionID == "newsi-list-top" || articles.contains(where: { $0.id == positionID }) else { return }
             do {
@@ -607,8 +607,11 @@ struct ContentView: View {
             } catch {
                 return
             }
-            guard !Task.isCancelled, timelinePositionID == positionID else { return }
-            UserDefaults.standard.set(positionID, forKey: activeTimelineScopeKey)
+            guard !Task.isCancelled,
+                  timelineScopeKey == scopeKey,
+                  activeTimelineScopeKey == scopeKey,
+                  timelinePositionID == positionID else { return }
+            UserDefaults.standard.set(positionID, forKey: scopeKey)
         }
         .onChange(of: timelineScopeKey) { _, key in
             activeTimelineScopeKey = key
