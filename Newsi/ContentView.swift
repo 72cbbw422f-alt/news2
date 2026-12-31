@@ -595,11 +595,11 @@ struct ContentView: View {
         }
          .refreshable { await store.refresh() }
         .scrollPosition(id: $timelinePositionID, anchor: .top)
-         .task(id: timelinePositionID) {
-            // scrollPosition can publish many intermediate anchors during a
-            // single drag. Persist only after scrolling has settled; writing
-            // UserDefaults for every anchor needlessly adds work to the
-            // scrolling transaction and can contribute to visible stutter.
+         .task(id: [timelineScopeKey, timelinePositionID ?? ""].joined(separator: "|")) {
+            // A scroll anchor is meaningful only inside its feed/category/tab.
+            // Include the scope in the task identity so a scope switch cancels
+            // any pending write from the previous timeline.
+            let scopeKey = timelineScopeKey
             guard let positionID = timelinePositionID,
                   positionID == "newsi-list-top" || articles.contains(where: { $0.id == positionID }) else { return }
             do {
@@ -607,8 +607,11 @@ struct ContentView: View {
             } catch {
                 return
             }
-            guard !Task.isCancelled, timelinePositionID == positionID else { return }
-            UserDefaults.standard.set(positionID, forKey: activeTimelineScopeKey)
+            guard !Task.isCancelled,
+                  timelineScopeKey == scopeKey,
+                  activeTimelineScopeKey == scopeKey,
+                  timelinePositionID == positionID else { return }
+            UserDefaults.standard.set(positionID, forKey: scopeKey)
         }
         .onChange(of: timelineScopeKey) { _, key in
             activeTimelineScopeKey = key
@@ -1043,15 +1046,15 @@ private struct ArticleReaderView: View {
                     CachedArticleImage(url: imageURL, height: 230, cornerRadius: 18)
                 }
                 Text(currentArticle.source.uppercased())
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 11 * textScale, weight: .bold))
                     .tracking(1)
                     .foregroundStyle(Color(red: 0.20, green: 0.40, blue: 0.61))
                 Text(currentArticle.title)
-                    .font(.system(size: 30, weight: .bold, design: .serif))
+                    .font(.system(size: 30 * textScale, weight: .bold, design: .serif))
                     .fixedSize(horizontal: false, vertical: true)
                 if currentArticle.publishedAt != .distantPast {
                     Text(currentArticle.publishedAt.formatted(date: .long, time: .shortened))
-                        .font(.system(size: 13))
+                        .font(.system(size: 13 * textScale))
                         .foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 10) {
@@ -1068,13 +1071,13 @@ private struct ArticleReaderView: View {
                     }
                     if condensedSummary.isEmpty {
                         Text("Det finns ingen artikeltext att visa från RSS-flödet. Öppna originalartikeln för att läsa hela innehållet.")
-                            .font(.system(size: 16))
-                            .lineSpacing(5)
+                            .font(.system(size: 16 * textScale))
+                            .lineSpacing(5 * textScale)
                             .foregroundStyle(.secondary)
                     } else {
                         Text(condensedSummary)
-                            .font(.system(size: 19, design: .serif))
-                            .lineSpacing(8)
+                            .font(.system(size: 19 * textScale, design: .serif))
+                            .lineSpacing(8 * textScale)
                             .foregroundStyle(Color.primary.opacity(0.88))
                             .textSelection(.enabled)
                         Text(extractedArticleText.count >= 250
@@ -1094,7 +1097,7 @@ private struct ArticleReaderView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(related.title)
-                                        .font(.system(size: 16, weight: .semibold))
+                                        .font(.system(size: 16 * textScale, weight: .semibold))
                                         .foregroundStyle(.primary)
                                         .multilineTextAlignment(.leading)
                                     Text(related.source)

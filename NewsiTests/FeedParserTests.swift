@@ -880,6 +880,58 @@ final class FeedParserTests: XCTestCase {
         return FeedStore(storageDirectory: directory, defaults: defaults)
     }
 
+    func testNewArticleCounterDoesNotRecountExistingStoriesAfterRefresh() {
+        let visitDate = Date(timeIntervalSince1970: 2_000)
+        let existing = NewsArticle(
+            id: "counter-feed|existing",
+            title: "Existing story",
+            summary: "Already present before this visit",
+            link: URL(string: "https://example.com/counter-existing")!,
+            source: "Counter",
+            publishedAt: Date(timeIntervalSince1970: 1_500),
+            firstSeenAt: Date(timeIntervalSince1970: 1_000),
+            imageURL: nil
+        )
+        XCTAssertEqual(
+            countNewArticles(in: [existing], after: visitDate, until: "newsi-list-top"),
+            0,
+            "Stories discovered before the visit boundary must not appear as new."
+        )
+
+        let newlyDiscovered = NewsArticle(
+            id: "counter-feed|new",
+            title: "New story",
+            summary: "Arrived during this visit",
+            link: URL(string: "https://example.com/counter-new")!,
+            source: "Counter",
+            publishedAt: Date(timeIntervalSince1970: 2_100),
+            firstSeenAt: Date(timeIntervalSince1970: 2_100),
+            imageURL: nil
+        )
+        XCTAssertEqual(
+            countNewArticles(in: [newlyDiscovered, existing], after: visitDate, until: "newsi-list-top"),
+            1
+        )
+
+        let refreshedExisting = NewsArticle(
+            id: existing.id,
+            title: "Updated existing headline",
+            summary: existing.summary,
+            link: existing.link,
+            source: existing.source,
+            publishedAt: existing.publishedAt,
+            firstSeenAt: existing.firstSeenAt,
+            imageURL: existing.imageURL,
+            isRead: existing.isRead,
+            isSaved: existing.isSaved
+        )
+        XCTAssertEqual(
+            countNewArticles(in: [newlyDiscovered, refreshedExisting], after: visitDate, until: "newsi-list-top"),
+            1,
+            "Refreshing existing stories must preserve firstSeenAt and must not inflate the new-article count."
+        )
+    }
+
     @MainActor
     func testFirstSeenAtIsSetOnceAndPreservedAcrossRefreshAndRelaunch() {
         let identifier = UUID().uuidString
@@ -2509,6 +2561,10 @@ final class FeedParserTests: XCTestCase {
 
 @MainActor
 private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelegate {
+    // Each fixture runner owns a process pool, so a stalled WebContent process
+    // cannot poison the next fixture in the sequence.
+    private let processPool = WKProcessPool()
+
     private enum FixtureError: LocalizedError {
         case timedOut(String)
         case webContentProcessTerminated(String)
@@ -2531,7 +2587,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     override init() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.processPool = WKProcessPool()
+        configuration.processPool = processPool
         webView = WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
             configuration: configuration
@@ -2543,7 +2599,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     private func makeWebView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.processPool = WKProcessPool()
+        configuration.processPool = processPool
         return WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
             configuration: configuration
