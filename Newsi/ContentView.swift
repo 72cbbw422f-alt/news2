@@ -595,7 +595,7 @@ struct ContentView: View {
         }
          .refreshable { await store.refresh() }
         .scrollPosition(id: $timelinePositionID, anchor: .top)
-         .task(id: "\(timelineScopeKey)|\(timelinePositionID ?? \"__no-position__\")") {
+         .task(id: [timelineScopeKey, timelinePositionID ?? ""].joined(separator: "|")) {
             // A scroll anchor is meaningful only inside its feed/category/tab.
             // Include the scope in the task identity so a scope switch cancels
             // any pending write from the previous timeline.
