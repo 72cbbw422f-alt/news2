@@ -881,6 +881,53 @@ final class FeedParserTests: XCTestCase {
     }
 
     @MainActor
+    func testNewArticleCounterDoesNotRecountExistingStoriesAfterRefresh() {
+        let store = makeIsolatedStore()
+        let visitDate = Date(timeIntervalSince1970: 2_000)
+        let existing = NewsArticle(
+            id: "counter-feed|existing",
+            title: "Existing story",
+            summary: "Already present before this visit",
+            link: URL(string: "https://example.com/counter-existing")!,
+            source: "Counter",
+            publishedAt: Date(timeIntervalSince1970: 1_500),
+            imageURL: nil,
+            firstSeenAt: Date(timeIntervalSince1970: 1_000)
+        )
+        XCTAssertTrue(store.merge([existing]))
+        XCTAssertEqual(
+            countNewArticles(in: store.articles, after: visitDate, until: "newsi-list-top"),
+            0,
+            "Stories discovered before the visit boundary must not appear as new."
+        )
+
+        let newlyDiscovered = NewsArticle(
+            id: "counter-feed|new",
+            title: "New story",
+            summary: "Arrived during this visit",
+            link: URL(string: "https://example.com/counter-new")!,
+            source: "Counter",
+            publishedAt: Date(timeIntervalSince1970: 2_100),
+            imageURL: nil,
+            firstSeenAt: Date(timeIntervalSince1970: 2_100)
+        )
+        XCTAssertTrue(store.merge([existing, newlyDiscovered]))
+        XCTAssertEqual(
+            countNewArticles(in: store.articles, after: visitDate, until: "newsi-list-top"),
+            1
+        )
+
+        var refreshedExisting = existing
+        refreshedExisting.title = "Updated existing headline"
+        XCTAssertTrue(store.merge([refreshedExisting, newlyDiscovered]))
+        XCTAssertEqual(
+            countNewArticles(in: store.articles, after: visitDate, until: "newsi-list-top"),
+            1,
+            "Refreshing existing stories must preserve firstSeenAt and must not inflate the new-article count."
+        )
+    }
+
+    @MainActor
     func testFirstSeenAtIsSetOnceAndPreservedAcrossRefreshAndRelaunch() {
         let identifier = UUID().uuidString
         let directory = FileManager.default.temporaryDirectory
