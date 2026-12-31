@@ -2509,6 +2509,9 @@ final class FeedParserTests: XCTestCase {
 
 @MainActor
 private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelegate {
+    // Share one WebKit process pool across fixtures while keeping each WKWebView and document isolated.
+    private static let sharedProcessPool = WKProcessPool()
+
     private enum FixtureError: LocalizedError {
         case timedOut(String)
         case webContentProcessTerminated(String)
@@ -2531,7 +2534,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     override init() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.processPool = WKProcessPool()
+        configuration.processPool = Self.sharedProcessPool
         webView = WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
             configuration: configuration
@@ -2543,7 +2546,7 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
     private func makeWebView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.processPool = WKProcessPool()
+        configuration.processPool = Self.sharedProcessPool
         return WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 768),
             configuration: configuration
