@@ -2633,8 +2633,16 @@ private final class ArticleExtractionFixtureRunner: NSObject, WKNavigationDelega
 
 @MainActor
 final class ArticleExtractionFixtureTests: XCTestCase {
-    func testProductionExtractorHandlesDOMJSONLDAndSecurityInterstitialFixtures() async throws {
+    // Give each fixture a fresh WKProcessPool as well as a fresh WKWebView.
+    // A single XCTest method previously reused one WebKit process across seven
+    // unrelated documents; simulator WebContent processes became unresponsive
+    // at different fixtures on repeated CI runs.
+    private func evaluateFixture(html: String, fixture: String) async throws -> [String: Any] {
         let runner = ArticleExtractionFixtureRunner()
+        return try await runner.evaluate(html: html, fixture: fixture)
+    }
+
+    func testProductionExtractorHandlesDOMJSONLDAndSecurityInterstitialFixtures() async throws {
         let paragraphs = Array(repeating: "<p>Kommunen presenterade i dag nya planer för kollektivtrafiken. Förslaget innehåller fler avgångar, bättre anslutningar och en långsiktig satsning på resenärer i hela regionen.</p>", count: 3).joined()
         let domHTML = """
         <html><head><title>Regionala trafikplaner</title>
@@ -2645,7 +2653,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <div role="dialog">Annonsdialog</div>
         </article></body></html>
         """
-        let domResult = try await runner.evaluate(html: domHTML, fixture: "DOM article extraction")
+        let domResult = try await evaluateFixture(html: domHTML, fixture: "DOM article extraction")
         XCTAssertEqual(domResult["success"] as? Bool, true)
         XCTAssertEqual(domResult["imageURL"] as? String, "https://publisher.example/images/article.jpg")
         let extractedText = domResult["articleText"] as? String ?? ""
@@ -2679,7 +2687,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
           </main>
         </body></html>
         """
-        let publisherResult = try await runner.evaluate(html: publisherHTML, fixture: "publisher layout extraction")
+        let publisherResult = try await evaluateFixture(html: publisherHTML, fixture: "publisher layout extraction")
         XCTAssertEqual(publisherResult["success"] as? Bool, true)
         let publisherText = publisherResult["articleText"] as? String ?? ""
         XCTAssertTrue(publisherText.contains("Kommunen presenterar ett omfattande förslag"))
@@ -2700,7 +2708,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <script type="application/ld+json">\(json)</script></head>
         <body><article><h1>Metadataartikel</h1><p>Kort ingress.</p></article></body></html>
         """
-        let jsonResult = try await runner.evaluate(html: jsonHTML, fixture: "JSON-LD extraction")
+        let jsonResult = try await evaluateFixture(html: jsonHTML, fixture: "JSON-LD extraction")
         XCTAssertEqual(jsonResult["success"] as? Bool, true)
         XCTAssertTrue((jsonResult["articleText"] as? String ?? "").contains("fullständiga artikeltext"))
 
@@ -2720,7 +2728,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
           }, 900);
         </script></body></html>
         """
-        let delayedResult = try await runner.evaluate(html: delayedHTML, fixture: "delayed hydration extraction")
+        let delayedResult = try await evaluateFixture(html: delayedHTML, fixture: "delayed hydration extraction")
         XCTAssertEqual(delayedResult["success"] as? Bool, true)
         XCTAssertTrue((delayedResult["articleText"] as? String ?? "").contains("laddades in efter"))
 
@@ -2728,7 +2736,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <html><head><title>Just a moment</title></head>
         <body><main><p>Verify you are human. Checking your browser before accessing this website.</p>\(paragraphs)</main></body></html>
         """
-        let blockedResult = try await runner.evaluate(html: blockedHTML, fixture: "bot/security interstitial")
+        let blockedResult = try await evaluateFixture(html: blockedHTML, fixture: "bot/security interstitial")
         XCTAssertEqual(blockedResult["success"] as? Bool, false)
 
         // TechRadar and other publishers can replace the article with an
@@ -2743,7 +2751,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
           <p>techradar@error-report.com</p>
         </main></body></html>
         """
-        let antiAdblockResult = try await runner.evaluate(html: antiAdblockHTML, fixture: "anti-adblock interstitial")
+        let antiAdblockResult = try await evaluateFixture(html: antiAdblockHTML, fixture: "anti-adblock interstitial")
         XCTAssertEqual(antiAdblockResult["success"] as? Bool, false)
 
         // A publisher may wrap every character in a separate span. That DOM
@@ -2756,7 +2764,7 @@ final class ArticleExtractionFixtureTests: XCTestCase {
         <html><head><title>Fragmenterad artikel</title></head>
         <body><article>\(fragmentedCharacters)</article></body></html>
         """
-        let fragmentedResult = try await runner.evaluate(html: fragmentedHTML, fixture: "fragmented-character markup")
+        let fragmentedResult = try await evaluateFixture(html: fragmentedHTML, fixture: "fragmented-character markup")
         XCTAssertEqual(fragmentedResult["success"] as? Bool, false)
     }
 }
