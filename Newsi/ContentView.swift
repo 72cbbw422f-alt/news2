@@ -199,6 +199,14 @@ func validatedTimelinePosition(savedPosition: String?, in articles: [NewsArticle
     return articles.contains(where: { $0.id == savedPosition }) ? savedPosition : articles.first?.id
 }
 
+
+/// A position can be persisted only if it is a deliberate top sentinel or
+/// an article currently present in the active timeline scope.
+func isPersistableTimelinePosition(_ position: String?, in articles: [NewsArticle]) -> Bool {
+    guard let position else { return false }
+    return position == "newsi-list-top" || articles.contains(where: { $0.id == position })
+}
+
 /// Resolves the "Today" menu destination. If there are no articles dated today,
 /// fall back to the newest available article instead of silently doing nothing.
 func todayTimelinePosition(
@@ -338,6 +346,13 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
+                // Persist the current anchor immediately before iOS suspends the app.
+                // The normal scroll-position write is debounced and may not finish
+                // if the app backgrounds during its 450 ms delay.
+                if isPersistableTimelinePosition(timelinePositionID, in: visibleArticles),
+                   let positionID = timelinePositionID {
+                    UserDefaults.standard.set(positionID, forKey: activeTimelineScopeKey)
+                }
                 // Close this visit only when the user actually leaves the app.
                 UserDefaults.standard.set(Date(), forKey: appVisitTimestampKey)
             case .active:
