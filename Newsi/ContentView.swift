@@ -1141,12 +1141,21 @@ private struct ArticleReaderView: View {
                 Button("Större text") { textScale = min(1.4, textScale + 0.1) }
                 Divider()
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { showSummary.toggle() }
+                    if extractionSucceeded == true {
+                        withAnimation(.easeInOut(duration: 0.2)) { showSummary.toggle() }
+                    } else {
+                        readerPresentation = ReaderPresentation(content: .browser(currentArticle.link))
+                    }
                 } label: {
-                    Label(showSummary ? "Visa webbartikeln" : "Visa kortad version",
-                          systemImage: showSummary ? "globe" : "text.alignleft")
+                    Label(
+                        extractionSucceeded == true
+                            ? (showSummary ? "Visa webbartikeln" : "Visa kortad version")
+                            : "Öppna originalartikeln",
+                        systemImage: extractionSucceeded == true
+                            ? (showSummary ? "globe" : "text.alignleft")
+                            : "safari"
+                    )
                 }
-                .disabled(extractionSucceeded != true)
                 Button {
                     readerPresentation = ReaderPresentation(content: .relatedList)
                 } label: {
