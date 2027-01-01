@@ -228,14 +228,14 @@ final class FeedParserTests: XCTestCase {
         XCTAssertTrue(rankRelatedArticles(for: current, among: [], limit: 0).isEmpty)
     }
 
-    private func makeArticle(id: String, firstSeenAt: Date?) -> NewsArticle {
+    private func makeArticle(id: String, firstSeenAt: Date?, publishedAt: Date = Date(timeIntervalSince1970: 500)) -> NewsArticle {
         NewsArticle(
             id: id,
             title: id,
             summary: "",
             link: URL(string: "https://example.com/\(id)")!,
             source: "Example",
-            publishedAt: Date(timeIntervalSince1970: 500),
+            publishedAt: publishedAt,
             firstSeenAt: firstSeenAt,
             imageURL: nil
         )
@@ -255,6 +255,29 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(validatedTimelinePosition(savedPosition: "newsi-list-top", in: []), "newsi-list-top")
         XCTAssertNil(validatedTimelinePosition(savedPosition: "removed", in: []))
         XCTAssertNil(validatedTimelinePosition(savedPosition: nil, in: []))
+    }
+
+    func testTodayTimelinePositionPrefersFirstArticlePublishedToday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = Date(timeIntervalSince1970: 1_800_000_000)
+        let startOfToday = calendar.startOfDay(for: today)
+        let yesterday = makeArticle(id: "yesterday", firstSeenAt: nil, publishedAt: startOfToday.addingTimeInterval(-60))
+        let todayArticle = makeArticle(id: "today", firstSeenAt: nil, publishedAt: startOfToday.addingTimeInterval(60))
+        XCTAssertEqual(todayTimelinePosition(in: [yesterday, todayArticle], now: today, calendar: calendar), "today")
+    }
+
+    func testTodayTimelinePositionFallsBackToNewestWhenNoArticleIsDatedToday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = Date(timeIntervalSince1970: 1_800_000_000)
+        let startOfToday = calendar.startOfDay(for: today)
+        let articles = [
+            makeArticle(id: "newest", firstSeenAt: nil, publishedAt: startOfToday.addingTimeInterval(-60)),
+            makeArticle(id: "older", firstSeenAt: nil, publishedAt: startOfToday.addingTimeInterval(-3_600))
+        ]
+        XCTAssertEqual(todayTimelinePosition(in: articles, now: today, calendar: calendar), "newest")
+        XCTAssertNil(todayTimelinePosition(in: [], now: today, calendar: calendar))
     }
 
     func testPlainSummaryDecodesEscapedHTMLAndPreservesParagraphs() {

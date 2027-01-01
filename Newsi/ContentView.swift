@@ -199,6 +199,17 @@ func validatedTimelinePosition(savedPosition: String?, in articles: [NewsArticle
     return articles.contains(where: { $0.id == savedPosition }) ? savedPosition : articles.first?.id
 }
 
+/// Resolves the "Today" menu destination. If there are no articles dated today,
+/// fall back to the newest available article instead of silently doing nothing.
+func todayTimelinePosition(
+    in articles: [NewsArticle],
+    now: Date = Date(),
+    calendar: Calendar = .current
+) -> String? {
+    articles.first(where: { calendar.isDate($0.publishedAt, inSameDayAs: now) })?.id
+        ?? articles.first?.id
+}
+
 private enum TimelineScrollTarget: Equatable {
     case top
     case savedPosition
@@ -658,7 +669,7 @@ struct ContentView: View {
                     ?? UserDefaults.standard.string(forKey: "newsi.timeline.position.v1")
                 targetID = validatedTimelinePosition(savedPosition: savedPosition, in: articles)
             case .today:
-                targetID = articles.first(where: { Calendar.current.isDateInToday($0.publishedAt) })?.id
+                targetID = todayTimelinePosition(in: articles)
                 // Keep the visible position, the unread-new counter and the
                 // persisted return anchor in sync when jumping to today's news.
                 if let targetID {
