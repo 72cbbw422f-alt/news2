@@ -942,6 +942,8 @@ private struct ArticleReaderView: View {
             readerToolbar
                 .padding(.top, 8)
                 .padding(.trailing, 14)
+                // Keep controls above the summary fallback, which has its own z-index.
+                .zIndex(2)
         }
         .background(Color(red: 0.97, green: 0.97, blue: 0.95))
         .simultaneousGesture(
