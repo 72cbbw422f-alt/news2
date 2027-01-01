@@ -915,10 +915,10 @@ private struct ArticleReaderView: View {
                 onExtractionResult: { succeeded in
                     extractionSucceeded = succeeded
                     // Keep the RSS summary visible while the publisher page loads and
-                    // extraction runs. Replace it only after a clean reader document is ready.
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showSummary = !succeeded
-                    }
+                    // extraction runs. Switch the two rendering surfaces atomically: a
+                    // cross-fade lets the live WKWebView and fallback text occupy the same
+                    // pixels at once, which produces doubled/ghosted article content.
+                    showSummary = !succeeded
                 },
                 onImageFound: { imageURL in
                     store.setImageURL(imageURL, for: article.id)
@@ -935,7 +935,7 @@ private struct ArticleReaderView: View {
 
             if showSummary {
                 summaryFallback
-                    .transition(.opacity)
+                    // The fallback is a complete reader surface, not a translucent overlay.
                     .zIndex(1)
             }
 
