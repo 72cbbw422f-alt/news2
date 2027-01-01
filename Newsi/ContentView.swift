@@ -546,8 +546,7 @@ struct ContentView: View {
 
     private var articleList: some View {
         let articles = visibleArticles
-        return ScrollViewReader { proxy in
-        ScrollView {
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 Color.clear.frame(height: 1).id("newsi-list-top")
                 HStack {
@@ -668,10 +667,13 @@ struct ContentView: View {
                 }
             }
             guard let targetID else { return }
+            // Drive both menu navigation and user scrolling through the same
+            // scrollPosition binding. Mixing proxy.scrollTo with a live
+            // scrollPosition binding can leave the counter and saved anchor
+            // describing a different position than the one on screen.
             withAnimation(.easeInOut(duration: 0.35)) {
-                proxy.scrollTo(targetID, anchor: .top)
+                timelinePositionID = targetID
             }
-        }
         }
     }
 }
