@@ -246,6 +246,14 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(validatedTimelinePosition(savedPosition: "second", in: articles), "second")
     }
 
+    func testBackgroundPositionPersistenceAcceptsOnlyCurrentScopeAnchors() {
+        let articles = [makeArticle(id: "first", firstSeenAt: nil), makeArticle(id: "second", firstSeenAt: nil)]
+        XCTAssertTrue(isPersistableTimelinePosition("second", in: articles))
+        XCTAssertTrue(isPersistableTimelinePosition("newsi-list-top", in: []))
+        XCTAssertFalse(isPersistableTimelinePosition("removed-from-feed", in: articles))
+        XCTAssertFalse(isPersistableTimelinePosition(nil, in: articles))
+    }
+
     func testTimelinePositionFallsBackWhenSavedAnchorIsStaleOrFromAnotherScope() {
         let articles = [makeArticle(id: "first", firstSeenAt: nil), makeArticle(id: "second", firstSeenAt: nil)]
         XCTAssertEqual(validatedTimelinePosition(savedPosition: "removed-from-feed", in: articles), "first")
